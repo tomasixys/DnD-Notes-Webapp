@@ -26,6 +26,7 @@ and this changelog follows the structure described by
   backstory show the audience first and label private, restricted and campaign entries.
 - The dashboard opens the latest session by play date, links to your character
   and shows up to five recently viewed shared entries for this campaign in this tab.
+  Signing out or losing campaign access clears the corresponding history.
 - Campaign links include the campaign ID. Older links use the selected
   campaign, and unavailable campaign links show an access message.
 - Destructive actions now use a shared confirmation dialog. Dialogs support
@@ -35,7 +36,6 @@ and this changelog follows the structure described by
   Section tabs stay visible while browsing.
 - On narrow screens, a session picker replaces the full list so you can
   reach notes and rolls without scrolling through earlier sessions.
-
 - Resolved and rejected issue reports now move out of the active administrator
   queue into a separate closed-report history, where they can still be reopened.
 - Sessions are now sorted and numbered by their played date. New sessions

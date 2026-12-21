@@ -61,7 +61,27 @@ const selectedCampaignBannerUrl = computed(() => {
   return apiUrl + selectedCampaign.value.bannerImageUrl
 })
 
+const recentEntriesKey = computed(() =>
+  userScope.value && selectedCampaignId.value
+    ? `recent:${userScope.value}:${selectedCampaignId.value}`
+    : null,
+)
+
+function pruneRecentEntries(available: CampaignsDto[]) {
+  if (!userScope.value) return
+  const prefix = `recent:${userScope.value}:`
+  const allowed = new Set(available.map(campaign => prefix + campaign.id))
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(prefix) && !allowed.has(key)) sessionStorage.removeItem(key)
+    }
+  } catch {
+    // Storage may be disabled in a private browser.
+  }
+}
+
 function setCampaigns(newCampaigns: CampaignsDto[]) {
+  pruneRecentEntries(newCampaigns)
   campaigns.value = newCampaigns
 
   const selectedCampaignStillExists = campaigns.value.some(
@@ -149,6 +169,7 @@ function setUserScope(userId: number | null) {
 }
 
 function clearUserState() {
+  pruneRecentEntries([])
   const key = storageKey()
   if (key) localStorage.removeItem(key)
   campaigns.value = []
@@ -164,6 +185,7 @@ export function useCampaignStore() {
   return {
     campaigns,
     selectedCampaignId,
+    recentEntriesKey,
     selectedCampaign,
     selectedCampaignImageUrl,
     selectedCampaignBannerUrl,

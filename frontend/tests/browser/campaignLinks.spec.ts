@@ -67,3 +67,28 @@ test("dashboard resumes by played date and remembers the last session tab per ca
   await page.goto("/dashboard?campaign=2")
   await expect(recent).toHaveCount(0)
 })
+
+test("history is removed when campaign access is lost", async ({ page }) => {
+  await page.goto("/sessions/7/notes?campaign=2")
+  await expect(page.getByRole("heading", { name: "Quest 2" })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => JSON.stringify(sessionStorage))).toContain("Quest 2")
+  await page.route("**/api/campaigns", route => route.fulfill({ json: [] }))
+  await page.reload()
+  await expect(page.getByText(/This campaign is unavailable/)).toBeVisible()
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain("Quest 2")
+})
+
+test("cancelling Back while editing a campaign keeps the selected campaign and draft", async ({ page }) => {
+  await page.goto("/dashboard?campaign=1")
+  await page.getByRole("button", { name: "Campaign list" }).click()
+  await page.getByRole("listitem").filter({ hasText: "Mountain" }).getByRole("button", { name: "Select Campaign" }).click()
+  await expect(page).toHaveURL(/campaign=2$/)
+  await page.getByRole("button", { name: "Start new campaign" }).click()
+  const name = page.getByLabel("Campaign name")
+  await name.fill("New world")
+  page.once("dialog", dialog => dialog.dismiss())
+  await page.goBack()
+  await expect(page).toHaveURL(/campaign=2$/)
+  await expect(name).toHaveValue("New world")
+  await expect(page.getByRole("link", { name: "Mountain" })).toBeVisible()
+})

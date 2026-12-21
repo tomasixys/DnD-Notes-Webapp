@@ -1,6 +1,5 @@
-import { computed, watch } from "vue"
+import { watch } from "vue"
 import { useRoute } from "vue-router"
-import { useAuthStore } from "@/stores/authStore"
 import { useCampaignStore } from "@/stores/campaignStore"
 
 export const recentLabels = {
@@ -22,12 +21,10 @@ function sameEntry(entry: RecentEntry, name: Destination, id: number) {
 // Only shared titles and identifiers belong here. Never retain note bodies,
 // private character entries, arbitrary URL parameters or search strings.
 export function useRecentEntries() {
-  const { user } = useAuthStore()
-  const { selectedCampaignId } = useCampaignStore()
-  const key = computed(() => `recent:${user.value?.id}:${selectedCampaignId.value}`)
+  const { selectedCampaignId, recentEntriesKey: key } = useCampaignStore()
 
   function read(): RecentEntry[] {
-    if (!user.value || !selectedCampaignId.value) return []
+    if (!key.value) return []
     try {
       const entries = JSON.parse(sessionStorage.getItem(key.value) ?? "[]")
       return entries.filter((item: RecentEntry) =>
@@ -40,7 +37,7 @@ export function useRecentEntries() {
   }
 
   function write(entries: RecentEntry[]) {
-    if (!user.value || !selectedCampaignId.value) return
+    if (!key.value) return
     try {
       sessionStorage.setItem(key.value, JSON.stringify(entries.slice(0, 5)))
     } catch {
