@@ -24,6 +24,7 @@ const mainLinks = [
   { label: "Factions", to: "/factions" },
   { label: "Character", to: "/character/overview" },
   { label: "Inventory", to: "/inventory" },
+  { label: "Gallery", to: "/gallery" },
 ]
 
 const currentRouteGroup = computed(() => {

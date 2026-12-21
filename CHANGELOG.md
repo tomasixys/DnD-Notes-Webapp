@@ -10,6 +10,12 @@ and this changelog follows the structure described by
 
 ### Added
 
+- Attach captioned images to sessions, people, locations and factions. Everyone
+  in the campaign can see them. Character images also appear under People.
+- Browse campaign images in Gallery, filter by source, and open an image to
+  see it at actual size or jump to its entry. Character → Images shows larger
+  pictures and the existing portrait. Campaign backups include attachments.
+- Open a campaign cover or character portrait directly in the image viewer.
 - Search the party inventory by item name, description, category or rarity.
   Use the Inventory filter to narrow results and open an item directly.
 - Delete your last roll in a session without clearing earlier rolls. The button

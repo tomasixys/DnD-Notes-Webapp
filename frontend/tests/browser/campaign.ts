@@ -13,6 +13,7 @@ export async function mockCampaign(page: Page, role: "owner" | "member" = "owner
     id: 1, name, capabilities, membership_role: role,
     assigned_character_person_id: null, session_count: 2,
   }] }))
+  await page.route("**/api/campaigns/1/gallery/**", route => route.fulfill({ json: { images: [], can_upload: true } }))
   await page.route("**/api/campaigns/1/changes*", route => route.fulfill({
     json: { cursor: 0, changes: [] },
   }))

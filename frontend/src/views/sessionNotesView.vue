@@ -6,6 +6,7 @@ import { ref, watch } from "vue"
 import { DeleteAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
 import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -82,7 +83,7 @@ async function deleteSession() {
   const campaignId = selectedCampaignId.value
   const session = selectedSession.value
   if (!campaignId || !session || deleting.value) return
-  if (!await confirmAction("Delete session?", "Delete session", `Delete “${session.title}” and all its rolls?`)) return
+  if (!await confirmAction("Delete session?", "Delete session", `Delete “${session.title}” and all its rolls and images?`)) return
   deleting.value = true
   try {
     const response = await DeleteAPI<DeleteResponseDto>(
@@ -185,6 +186,7 @@ provideTagSuggestions(() => draft.value !== null)
           :tag="tag"
         />
       </div>
+      <ResourceImages type="session" :id="selectedSession.id" />
       <IncomingLinks type="session" :id="selectedSession.id" />
       <p v-if="deleteError" class="form-error">{{ deleteError }}</p>
     </template>

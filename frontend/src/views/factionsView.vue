@@ -2,6 +2,7 @@
 import { reactive } from "vue"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
 import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
@@ -33,7 +34,7 @@ const {
     description: factionForm.description.trim(),
     tags: parseTags(factionForm.tags),
   }),
-  deletionWarning: entry => `Delete faction “${entry.name}”?`,
+  deletionWarning: entry => `Delete faction “${entry.name}” and its images?`,
 })
 
 function resetFactionForm() {
@@ -290,6 +291,7 @@ provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
               :tag="tag"
             />
           </div>
+          <ResourceImages type="faction" :id="selectedEntry.id" />
           <IncomingLinks type="faction" :id="selectedEntry.id" />
         </template>
 

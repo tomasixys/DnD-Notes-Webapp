@@ -192,6 +192,12 @@ const router = createRouter({
           meta: { label: 'Notes' },
         },
         {
+          path: 'images',
+          name: 'CharacterImages',
+          component: () => import('../views/characterImagesView.vue'),
+          meta: { label: 'Images' },
+        },
+        {
           path: 'backstory/:noteId?',
           name: 'CharacterBackstory',
           component: () => import('../views/characterNotesView.vue'),
@@ -224,6 +230,12 @@ const router = createRouter({
         name: "SessionRolls",
         params: { id: route.params.id },
       }),
+    },
+    {
+      path: "/gallery",
+      name: "Gallery",
+      component: () => import("../views/galleryView.vue"),
+      meta: { requiresAuth: true },
     },
     {
       path: "/search",

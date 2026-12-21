@@ -35,7 +35,7 @@ test("mobile menu supports keyboard dismissal and navigation to every section", 
   await menu.click()
   await expect(page.getByRole("link", { name: "Sessions" })).toBeFocused()
   const links = page.locator("#campaign-links a")
-  await expect(links).toHaveCount(6)
+  await expect(links).toHaveCount(7)
   for (const link of await links.all()) await expect(link).toBeInViewport({ ratio: 1 })
   await page.keyboard.press("Escape")
   await expect(menu).toBeFocused()

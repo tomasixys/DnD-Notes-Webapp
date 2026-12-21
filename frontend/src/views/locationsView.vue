@@ -2,6 +2,7 @@
 import { reactive } from "vue"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
 import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
@@ -33,7 +34,7 @@ const {
     description: locationForm.description.trim(),
     tags: parseTags(locationForm.tags),
   }),
-  deletionWarning: entry => `Delete location “${entry.name}”?`,
+  deletionWarning: entry => `Delete location “${entry.name}” and its images?`,
 })
 
 function resetLocationForm() {
@@ -292,6 +293,7 @@ provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
               :tag="tag"
             />
           </div>
+          <ResourceImages type="location" :id="selectedEntry.id" />
           <IncomingLinks type="location" :id="selectedEntry.id" />
         </template>
 

@@ -2,6 +2,7 @@
 import { reactive } from "vue"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
 import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
@@ -39,8 +40,8 @@ const {
     tags: parseTags(personForm.tags),
   }),
   deletionWarning: person => person.characterProfileAvailable
-    ? `Delete “${person.name}” and the linked character profile, portrait, notes and backstory?`
-    : `Delete “${person.name}”?`,
+    ? `Delete “${person.name}” and the linked character profile, portrait, images, notes and backstory?`
+    : `Delete “${person.name}” and its images?`,
   afterDelete: person => {
     if (person.isActiveCharacter) setCampaignActiveCharacter(person.campaignId, null)
   },
@@ -335,6 +336,7 @@ provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
               :tag="tag"
             />
           </div>
+          <ResourceImages type="person" :id="selectedEntry.id" />
           <IncomingLinks type="person" :id="selectedEntry.id" />
         </template>
 
