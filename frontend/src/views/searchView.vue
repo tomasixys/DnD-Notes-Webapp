@@ -25,6 +25,7 @@ const resourceOptions: Array<{
   { type: "character_note", label: "Character notes" },
   { type: "backstory_note", label: "Backstory" },
   { type: "inventory_item", label: "Inventory" },
+  { type: "map", label: "Maps" },
 ]
 
 const allResourceTypes = resourceOptions.map( (option) => option.type )
@@ -102,6 +103,9 @@ const groupedResults = computed(() => {
 const totalResultCount = computed(() => { return searchResults.value?.length ?? 0 })
 
 function getResultRoute(result: SearchResultDto) {
+  if (result.resourceType === "map") {
+    return { name: "Maps", params: { mapId: result.resourceId }, query: { campaign: result.campaignId } }
+  }
   if (result.resourceType === "inventory_item") {
     return { name: "Inventory", params: { id: result.resourceId }, query: { campaign: result.campaignId } }
   }

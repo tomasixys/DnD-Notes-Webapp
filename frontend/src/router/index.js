@@ -233,9 +233,21 @@ const router = createRouter({
     },
     {
       path: "/gallery",
-      name: "Gallery",
-      component: () => import("../views/galleryView.vue"),
       meta: { requiresAuth: true },
+      children: [
+        {
+          path: "",
+          name: "Gallery",
+          component: () => import("../views/galleryView.vue"),
+          meta: { label: "Images" },
+        },
+        {
+          path: "maps/:mapId(\\d+)?",
+          name: "Maps",
+          component: () => import("../views/mapsView.vue"),
+          meta: { label: "Maps" },
+        },
+      ],
     },
     {
       path: "/search",

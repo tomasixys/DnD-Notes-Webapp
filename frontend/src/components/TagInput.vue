@@ -7,6 +7,7 @@ import { activeTag, matchTags, type RelationshipField } from "@/utils/tagInput"
 const props = defineProps<{
   label: string
   placeholder?: string
+  labelsOnly?: boolean
   relationship?: RelationshipField
   excludeId?: number
   disabled?: boolean
@@ -21,7 +22,11 @@ const available = ref(240)
 const caret = ref(0)
 const selected = ref(-1)
 const token = computed(() => activeTag(text.value, caret.value, !!props.relationship))
-const options = computed(() => matchTags(entries.value ?? [], token.value, props.relationship, props.excludeId))
+const options = computed(() => {
+  const all = entries.value ?? []
+  const choices = props.labelsOnly ? all.filter(entry => !entry.referenceType) : all
+  return matchTags(choices, token.value, props.relationship, props.excludeId)
+})
 const expanded = computed(() => open.value && options.value.length > 0 && !props.disabled)
 
 function show() {
@@ -136,6 +141,7 @@ function handleKey(event: KeyboardEvent) {
       <template v-if="open && loading">Loading suggestions…</template>
       <template v-else-if="open && failed">Suggestions unavailable. Type a value or refocus to retry.</template>
       <template v-else-if="open && !options.length && token.query">No suggestions. You can still type a value.</template>
+      <template v-else-if="labelsOnly">Separate tags with commas. Use linked entries below for relationships.</template>
       <template v-else-if="!relationship">Choose an entry to link it, or type a tag. Separate tags with commas.</template>
     </small>
   </div>

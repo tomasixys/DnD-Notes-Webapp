@@ -48,6 +48,24 @@ a 10 MB per-file limit. New attachments and their previews are stored in the
 database. Campaign exports include originals and regenerate previews on import.
 The existing 100 MB campaign archive limit still applies to image-heavy exports.
 
+### Maps
+
+Open **Gallery → Maps** to create a map, or open a resource attachment and
+choose **Promote to map**. Promotion moves the image to Maps and keeps a link
+to its original entry. Campaign covers, banners and character portraits stay
+in Images. Everyone in the campaign can see maps. Members with shared editing
+access can change or delete them.
+
+Tags are searchable labels. Use **Linked entries** to select any number of
+sessions, people, characters, locations and factions. Links follow renamed
+entries. Deleting a linked entry leaves the map intact, and deleting a map
+leaves its linked entries intact. Maps use the same image and backup size
+limits as other attachments.
+
+Drag to pan and use the mouse wheel or a two-finger pinch to zoom. When the
+map has keyboard focus, use the arrow keys to pan, + and − to zoom, and 0 to
+fit the whole map. **Actual size** displays the original at 100% scale.
+
 ## Technology
 
 - FastAPI, SQLModel, SQLite, and PostgreSQL

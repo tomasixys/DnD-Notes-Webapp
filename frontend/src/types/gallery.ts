@@ -1,3 +1,5 @@
+import type { LinkedMap } from "./maps"
+
 export type ImageParent = "session" | "person" | "location" | "faction"
 
 export type GalleryEntry = {
@@ -11,6 +13,7 @@ export type GalleryEntry = {
 }
 
 export type GalleryRead = {
+  maps: LinkedMap[]
   images: GalleryEntry[]
   canUpload: boolean
 }

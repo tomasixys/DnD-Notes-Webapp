@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
-import { RouterLink } from "vue-router"
+import { computed, nextTick, ref, watch } from "vue"
+import { RouterLink, useRouter } from "vue-router"
 import { apiUrl, DeleteAPI, GetAPI, isApiFailure } from "@/apihelpers"
+import MapEditor from "@/components/maps/MapEditor.vue"
+import MapGrid from "@/components/maps/MapGrid.vue"
+import type { CampaignMap } from "@/types/maps"
 import ImageUpload from "@/components/ImageUpload.vue"
 import ImageViewer from "@/components/ImageViewer.vue"
 import { useConfirmation } from "@/composables/useConfirmation"
@@ -13,6 +16,8 @@ import { resourceRoute } from "@/utils/resourceLinks"
 
 const props = defineProps<{ type?: ImageParent, id?: number, large?: boolean }>()
 const { selectedCampaignId } = useCampaignStore()
+const router = useRouter()
+const promoting = ref<GalleryEntry>()
 const confirmAction = useConfirmation()
 const endpoint = computed(() => {
   const base = `campaigns/${selectedCampaignId.value}/gallery`
@@ -47,7 +52,7 @@ async function load() {
   const request = ++generation
   gallery.value = undefined
   adding.value = deleting.value = false
-  selected.value = undefined
+  selected.value = promoting.value = undefined
   filter.value = error.value = notice.value = ""
   if (!selectedCampaignId.value) return
   const response = await GetAPI<GalleryRead>(endpoint.value, { notifyFailures: false })
@@ -59,6 +64,12 @@ watch(endpoint, load, { immediate: true })
 useResourceEditor(() => selectedCampaignId.value && (adding.value || deleting.value) ? [{
   campaignId: selectedCampaignId.value, resourceType: "gallery", resourceId: null,
 }] : [])
+
+async function promoted(item: CampaignMap) {
+  promoting.value = undefined
+  await nextTick()
+  await router.push({ name: "Maps", params: { mapId: item.id }, query: { campaign: selectedCampaignId.value } })
+}
 
 function uploaded(result: GalleryRead) {
   gallery.value = result
@@ -121,6 +132,12 @@ async function remove(entry: GalleryEntry) {
         <strong aria-hidden="true">{{ entry.caption }}</strong>
       </button>
     </div>
+    <template v-if="selectedCampaignId && gallery?.maps?.length">
+      <h4>Maps</h4>
+      <MapGrid :campaign="selectedCampaignId" :maps="gallery.maps" />
+    </template>
+    <MapEditor v-if="promoting && selectedCampaignId" :source="promoting" :campaign="selectedCampaignId"
+      @close="promoting = undefined" @saved="promoted" />
     <ImageUpload v-if="adding" :endpoint="endpoint" @close="adding = false" @saved="uploaded" />
     <ImageViewer v-if="selected" :title="selected.caption" :src="apiUrl + selected.url"
       :navigable="visible.length > 1 && !deleting" @step="step" @close="!deleting && (selected = undefined)">
@@ -128,6 +145,8 @@ async function remove(entry: GalleryEntry) {
         <RouterLink v-if="!type" class="button-link" :to="sourceRoute(selected)">
           {{ category(selected) }} · {{ selected.source }}
         </RouterLink>
+        <button v-if="selected.canDelete" type="button" class="secondary" :disabled="deleting"
+          @click="promoting = selected; selected = undefined">Promote to map</button>
         <button v-if="selected.canDelete" type="button" class="danger" :disabled="deleting"
           @click="remove(selected)">Delete image</button>
       </div>

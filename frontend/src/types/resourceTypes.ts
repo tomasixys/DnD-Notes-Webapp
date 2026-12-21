@@ -8,4 +8,4 @@ export const resourceTypes = [
 ] as const
 export type ResourceType = typeof resourceTypes[number]
 
-export type SearchResourceType = ResourceType | "inventory_item"
+export type SearchResourceType = ResourceType | "inventory_item" | "map"

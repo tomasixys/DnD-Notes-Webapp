@@ -10,6 +10,12 @@ and this changelog follows the structure described by
 
 ### Added
 
+- Open Gallery → Maps to upload, categorize and tag maps. Link one map to
+  multiple sessions, people, characters, locations or factions. Maps appear
+  on linked entries and in campaign search.
+- Pan, zoom and view maps fullscreen. Use Promote to map on an attachment to
+  move it into Maps and keep its link to the original entry.
+- Campaign backups now preserve maps, their original images and their links.
 - Attach captioned images to sessions, people, locations and factions. Everyone
   in the campaign can see them. Character images also appear under People.
 - Browse campaign images in Gallery, filter by source, and open an image to
