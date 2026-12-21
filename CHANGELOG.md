@@ -31,6 +31,11 @@ and this changelog follows the structure described by
 - Adding or clearing rolls now requires `expected_roll_revision` from the
   player's session roll statistics. Reload open tabs after upgrading.
 
+### Security
+
+- Updated AnyIO to 4.14.2 and Pillow to 13.0.0 to address known
+  vulnerabilities in both libraries.
+
 ### Fixed
 
 - Inventory warns before leaving unsaved item or purse changes and rejects
