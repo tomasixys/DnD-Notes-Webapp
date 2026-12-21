@@ -240,3 +240,22 @@ test("mobile session picker follows the route and respects unsaved notes", async
   await expect(page).toHaveURL(/sessions\/2\/rolls\?campaign=1$/)
   await expect(picker).toHaveValue("2")
 })
+
+test("delete last roll shows the value and refreshes both totals", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const stats = { session_id: 2, revision: 4, rolls: [8, 12], average: 10, roll_luck: 0.4, other_contributors: [] }
+  await page.route("**/rolls/sessions/2", route => route.fulfill({ json: stats }))
+  await page.route("**/rolls/sessions/2/last?expected_roll_revision=4", route => {
+    expect(route.request().method()).toBe("DELETE")
+    return route.fulfill({ json: {
+      session_stats: { ...stats, revision: 5, rolls: [8], average: 8 },
+      campaign_stats: { num_rolls: 3, roll_avg: 9, roll_luck: 0.3 },
+    } })
+  })
+  await page.goto("/sessions/2/rolls")
+  await page.getByRole("button", { name: "Delete last roll (12)" }).click()
+  await expect(page.locator(".roll-pill")).toHaveText(["8"])
+  await expect(page.getByRole("button", { name: "Delete last roll (8)" })).toBeVisible()
+  await expect(page.getByText("Total rolls").locator("+ dd")).toHaveText("3")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})

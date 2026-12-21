@@ -68,15 +68,17 @@ class RollService:
         self._get_episode(episode_id)
         return self._player_entries(episode_id)
 
-    def _player_entries(self, episode_id: int) -> list[RollEntry]:
-        statement = (
-            select(RollEntry)
-            .where(
-                RollEntry.session_id == episode_id,
-                RollEntry.user_id == self.context.user.id,
-            )
-            .order_by(RollEntry.id)
+    def _player_entries(
+        self, episode_id: int, *, last_only: bool = False,
+    ) -> list[RollEntry]:
+        statement = select(RollEntry).where(
+            RollEntry.session_id == episode_id,
+            RollEntry.user_id == self.context.user.id,
         )
+        if last_only:
+            statement = statement.order_by(RollEntry.id.desc()).limit(1)
+        else:
+            statement = statement.order_by(RollEntry.id)
         return list(self.db.exec(statement).all())
 
     def get_values_for_episode(self, episode_id: int) -> list[int]:
@@ -267,9 +269,14 @@ class RollService:
         self,
         episode_id: int,
         expected_revision: int | None = None,
+        *,
+        last_only: bool = False,
     ) -> None:
         revision = self._claim_history(episode_id, expected_revision)
-        for entry in self._player_entries(episode_id):
+        entries = self._player_entries(episode_id, last_only=last_only)
+        if last_only and not entries:
+            raise HTTPException(status_code=404, detail="No rolls to delete")
+        for entry in entries:
             self.db.delete(entry)
         self.db.flush()
         self.changes.stage_record(
@@ -283,11 +290,14 @@ class RollService:
         self,
         episode_id: int,
         expected_revision: int | None = None,
+        *,
+        last_only: bool = False,
     ) -> RollMutationResponse:
         try:
             self.stage_delete_for_episode(
                 episode_id,
                 expected_revision,
+                last_only=last_only,
             )
             response = RollMutationResponse(
                 campaign_stats=self.get_campaign_stats(),

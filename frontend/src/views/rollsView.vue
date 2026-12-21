@@ -74,19 +74,20 @@ async function fetchSessionRolls() {
   sessionRolls.value = response
 }
 
-async function saveRolls(action: "add" | "clear") {
+async function saveRolls(action: "add" | "last" | "clear") {
   const history = sessionRolls.value
   const campaignId = selectedCampaignId.value
   if (!history || !campaignId || saving.value) return
   if (history.sessionId !== selectedSession.value?.id) return
   const roll = Number(rollInput.value)
   if (action === "add" && (!Number.isInteger(roll) || roll < 1 || roll > 20)) return
+  if (action !== "add" && !history.rolls.length) return
   if (action === "clear") {
-    if (!history.rolls.length) return
     if (!await confirmAction("Delete rolls?", "Delete rolls", "Delete all your rolls for this session?")) return
   }
 
   const endpoint = `campaigns/${campaignId}/rolls`
+  const sessionEndpoint = `${endpoint}/sessions/${history.sessionId}`
   const query = `?expected_roll_revision=${history.revision}`
   saving.value = true
   writeError.value = ""
@@ -95,7 +96,7 @@ async function saveRolls(action: "add" | "clear") {
       ? await PostAPI<RollMutationDto>(endpoint + query, {
           sessionId: history.sessionId, roll,
         } satisfies RollEntryDto)
-      : await DeleteAPI<RollMutationDto>(`${endpoint}/sessions/${history.sessionId}${query}`)
+      : await DeleteAPI<RollMutationDto>(sessionEndpoint + (action === "last" ? "/last" : "") + query)
     if (selectedCampaignId.value !== campaignId) return
     if (isApiFailure(response)) {
       if (sessionRolls.value === history) {
@@ -107,7 +108,7 @@ async function saveRolls(action: "add" | "clear") {
     campaignLoadFailed.value = false
     if (sessionRolls.value !== history) return
     sessionRolls.value = response.sessionStats
-    rollInput.value = null
+    if (action === "add") rollInput.value = null
   } finally {
     saving.value = false
   }
@@ -174,7 +175,15 @@ useResourceEditor(() => selectedCampaignId.value && (rollInput.value !== null ||
         </label>
         <button type="submit" :disabled="saving">Add roll</button>
         <button
-          v-if="sessionRolls?.rolls.length"
+          v-if="sessionRolls.rolls.length"
+          type="button"
+          :disabled="saving"
+          @click="saveRolls('last')"
+        >
+          Delete last roll ({{ sessionRolls.rolls[sessionRolls.rolls.length - 1] }})
+        </button>
+        <button
+          v-if="sessionRolls.rolls.length"
           type="button"
           class="danger"
           :disabled="saving"

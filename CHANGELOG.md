@@ -10,6 +10,8 @@ and this changelog follows the structure described by
 
 ### Added
 
+- Delete your last roll in a session without clearing earlier rolls. The button
+  shows the roll value and both session and campaign statistics update immediately.
 - Open “Referenced by” on an entry to find sessions, people, places, factions
   and readable character entries that link to it. Linked notes open on their
   character, and tags show when a name is missing or has multiple matches.
