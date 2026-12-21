@@ -16,6 +16,7 @@ import {
 } from "@/apihelpers"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCharacterContext } from "@/composables/useCharacterContext"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -583,6 +584,7 @@ provideTagSuggestions(() => mode.value !== "details")
               :tag="tag"
             />
           </div>
+          <IncomingLinks :type="props.kind === 'notes' ? 'character_note' : 'backstory_note'" :id="selectedEntry.id" />
         </template>
 
         <p v-else-if="requestError" class="form-error">{{ requestError }}</p>

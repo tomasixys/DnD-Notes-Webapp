@@ -6,6 +6,7 @@ import { ref, watch } from "vue"
 import { DeleteAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
 import { useSessionContext } from "@/composables/useSessionContext"
@@ -184,6 +185,7 @@ provideTagSuggestions(() => draft.value !== null)
           :tag="tag"
         />
       </div>
+      <IncomingLinks type="session" :id="selectedSession.id" />
       <p v-if="deleteError" class="form-error">{{ deleteError }}</p>
     </template>
 

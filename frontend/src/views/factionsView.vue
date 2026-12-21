@@ -2,6 +2,7 @@
 import { reactive } from "vue"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -289,6 +290,7 @@ provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
               :tag="tag"
             />
           </div>
+          <IncomingLinks type="faction" :id="selectedEntry.id" />
         </template>
 
         <p v-else-if="entryIdFromUrl" role="alert">This faction is unavailable in this campaign.</p>

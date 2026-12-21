@@ -19,6 +19,7 @@ import {
 import ConfirmationPopup from "@/components/ConfirmationPopup.vue"
 import TagInput from "@/components/TagInput.vue"
 import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCharacterContext } from "@/composables/useCharacterContext"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -584,6 +585,7 @@ provideTagSuggestions(() => mode.value !== "details")
           :tag="tag"
         />
       </div>
+      <IncomingLinks type="person" :id="character.person.id" />
     </article>
 
     <article v-else class="resource-detail-panel character-empty-state">

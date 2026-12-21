@@ -89,3 +89,46 @@ test("suggestion failures preserve free text and retry on refocus", async ({ pag
   await page.getByRole("option", { name: /ally/ }).click()
   await expect(tags).toHaveValue("custom, ally")
 })
+
+test("Referenced by loads on demand, retries, and follows a note to the right character", async ({ page }) => {
+  let requests = 0
+  await page.route("**/api/campaigns/1/tags/person/1/links", route => {
+    requests++
+    if (requests === 1) return route.fulfill({ status: 503, json: { detail: "Busy" } })
+    return route.fulfill({ json: { parent_id: null, incoming: [
+      { resource_type: "session", resource_id: 12, parent_id: null, label: "Rescue", relationship: "associated_with" },
+      { resource_type: "backstory_note", resource_id: 7, parent_id: 4, label: "Origins", relationship: "associated_with" },
+    ] } })
+  })
+  await page.route("**/api/campaigns/1/characters/4", route => route.fulfill({ json: { person: { id: 4 } } }))
+  await page.route("**/api/campaigns/1/characters/4/backstory", route => route.fulfill({ json: [
+    { id: 7, title: "Origins", content: "Rescued by Nalia", visibility: "campaign", tags: [], updated_at: "2026-01-01" },
+  ] }))
+  await page.goto("/people/1")
+  const summary = page.getByText("Referenced by")
+  await expect(summary).toBeVisible()
+  expect(requests).toBe(0)
+  await summary.click()
+  await page.getByRole("button", { name: "Retry" }).click()
+  await expect(page.getByRole("link", { name: /Rescue/ })).toHaveAttribute("href", "/sessions/12/notes?campaign=1")
+  await page.getByRole("link", { name: /Origins/ }).click()
+  await expect(page).toHaveURL(/character\/4\/backstory\/7\?campaign=1$/)
+  await expect(page.getByText("Rescued by Nalia")).toBeVisible()
+})
+
+test("resolved character tags navigate and invalid references show their status", async ({ page }) => {
+  await page.route("**/api/campaigns/1/people", route => route.fulfill({ json: [{
+    ...person, tags: [
+      { label: "Plans", reference_type: "character_note", reference_id: 5, resolution_state: "resolved" },
+      { label: "Old city", reference_type: "location", reference_id: null, resolution_state: "unresolved" },
+      { label: "Arrival", reference_type: "session", reference_id: null, resolution_state: "ambiguous" },
+    ].map(tag => ({ ...tag, value: tag.reference_type + ":" + tag.label, relationship_type: "associated_with" })),
+  }] }))
+  await page.route("**/api/campaigns/1/tags/character_note/5/links", route =>
+    route.fulfill({ json: { parent_id: 4, incoming: [] } }))
+  await page.goto("/people/1")
+  await expect(page.getByText("No match", { exact: true })).toBeVisible()
+  await expect(page.getByText("Multiple matches", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: /Open Character note: Plans/ }).click()
+  await expect(page).toHaveURL(/character\/4\/notes\/5\?campaign=1$/)
+})

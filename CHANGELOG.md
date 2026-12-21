@@ -10,6 +10,9 @@ and this changelog follows the structure described by
 
 ### Added
 
+- Open “Referenced by” on an entry to find sessions, people, places, factions
+  and readable character entries that link to it. Linked notes open on their
+  character, and tags show when a name is missing or has multiple matches.
 - Tag fields suggest existing campaign tags and linked entries as you type.
   Faction, location and parent location fields also suggest matching names.
 - Added Changelog and Known Issues pages to the account menu.

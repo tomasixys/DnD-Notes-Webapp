@@ -5,6 +5,7 @@ import { isApiFailure, PostAPI } from "@/apihelpers"
 import { useCampaignStore } from "@/stores/campaignStore"
 import { useSearchStore } from "@/stores/searchStore"
 import type { SearchResponseDto, SearchResultDto } from "@/types/DataTransferObjects"
+import { resourceRoute } from "@/utils/resourceLinks"
 import type { ResourceType } from "@/types/resourceTypes"
 
 const route = useRoute()
@@ -16,14 +17,13 @@ const { cacheSearch, getCachedSearch } = useSearchStore()
 const resourceOptions: Array<{
   type: ResourceType
   label: string
-  routeName: string
 }> = [
-  { type: "session",  label: "Sessions",  routeName: "SessionNotes" },
-  { type: "person",   label: "People",    routeName: "People" },
-  { type: "location", label: "Locations", routeName: "Locations" },
-  { type: "faction",  label: "Factions",  routeName: "Factions" },
-  { type: "character_note", label: "Character notes", routeName: "CharacterNotes" },
-  { type: "backstory_note", label: "Backstory", routeName: "CharacterBackstory" },
+  { type: "session",  label: "Sessions" },
+  { type: "person",   label: "People" },
+  { type: "location", label: "Locations" },
+  { type: "faction",  label: "Factions" },
+  { type: "character_note", label: "Character notes" },
+  { type: "backstory_note", label: "Backstory" },
 ]
 
 const allResourceTypes = resourceOptions.map( (option) => option.type )
@@ -101,27 +101,9 @@ const groupedResults = computed(() => {
 const totalResultCount = computed(() => { return searchResults.value?.length ?? 0 })
 
 function getResultRoute(result: SearchResultDto) {
-  const resourceOption = resourceOptions.find((option) => option.type === result.resourceType)
-
-  if (
-    result.resourceType === "character_note"
-    || result.resourceType === "backstory_note"
-  ) {
-    return {
-      name: resourceOption?.routeName,
-      query: { campaign: selectedCampaignId.value },
-      params: {
-        personId: result.parentResourceId ?? "",
-        noteId: result.resourceId,
-      },
-    }
-  }
-
-  return {
-    name: resourceOption?.routeName,
-    query: { campaign: selectedCampaignId.value },
-    params: { id: result.resourceId },
-  }
+  return resourceRoute(
+    result.campaignId, result.resourceType, result.resourceId, result.parentResourceId,
+  )
 }
 
 function normalizeResourceTypes(types: ResourceType[]) {
