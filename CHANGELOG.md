@@ -33,6 +33,8 @@ and this changelog follows the structure described by
 
 ### Security
 
+- Updated Vite, semver and source-map-js to address security issues in
+  the frontend development and build tools.
 - Updated AnyIO to 4.14.2 and Pillow to 13.0.0 to address known
   vulnerabilities in both libraries.
 
