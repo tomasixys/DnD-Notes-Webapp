@@ -31,7 +31,7 @@ function visibleDraftText() {
 }
 
 async function copyDraft() {
-  const draft = visibleDraftText()
+  const draft = concurrency.getDraftText() ?? visibleDraftText()
   if (!draft) {
     draftCopyStatus.value = "No open form values found."
     return

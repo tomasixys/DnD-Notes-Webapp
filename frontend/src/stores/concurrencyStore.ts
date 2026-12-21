@@ -112,6 +112,7 @@ function resetConcurrencyState() {
 export function useConcurrencyStore() {
   return {
     hasActiveEditors: computed(() => editors.value.length > 0),
+    getDraftText: () => editors.value.find(editor => editor.getDraftText)?.getDraftText?.(),
     setEditors,
     conflict,
     remoteChanges,

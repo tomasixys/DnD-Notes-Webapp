@@ -33,6 +33,9 @@ and this changelog follows the structure described by
 
 - SQLite upgrades preserve existing rolls when removing session numbers.
   Startup also repairs the missing issue reports table on affected upgrades.
+- Session drafts stay with their original session across Notes and Rolls.
+  Leaving an edited session or reloading the page prompts before discarding
+  changes. Failed session loads no longer appear as empty campaigns.
 - Scrolling past the end of a long resource list now continues scrolling the
   main page naturally.
 

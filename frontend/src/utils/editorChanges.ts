@@ -5,6 +5,7 @@ export type ResourceEditor = {
   resourceType: string
   resourceId: number | null
   revision?: number
+  getDraftText?: () => string
 }
 
 export function changeAffectsEditor(
