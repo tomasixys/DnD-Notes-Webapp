@@ -20,7 +20,7 @@ def get_locations_for_campaign(
     context: CampaignContext = Depends(get_shared_read_context),
 ) -> list[LocationRead]:
     locations = LocationService(context)
-    return [locations.to_read(location) for location in locations.list()]
+    return locations.list_reads()
 
 
 @router.get("/{location_id}")

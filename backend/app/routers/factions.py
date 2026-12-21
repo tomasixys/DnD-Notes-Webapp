@@ -20,7 +20,7 @@ def get_factions_for_campaign(
     context: CampaignContext = Depends(get_shared_read_context),
 ) -> list[FactionRead]:
     factions = FactionService(context)
-    return [factions.to_read(faction) for faction in factions.list()]
+    return factions.list_reads()
 
 
 @router.get("/{faction_id}")

@@ -24,7 +24,7 @@ from app.services.character_notes import (
     CharacterNoteService,
 )
 from app.services.inventory import InventoryService
-from app.services.tags import TagService
+from app.services.tags import ResourceTags, TagService
 from app.concurrency import claim_revision
 from app.services.campaign_changes import CampaignChangeService
 
@@ -37,8 +37,31 @@ class PersonService:
         self.changes = CampaignChangeService(context)
 
     def to_read(self, person: Person) -> PersonRead:
+        if person.campaign_id != self.context.campaign_id:
+            raise HTTPException(status_code=404, detail="Person not found")
+        links = self.tags.read_many(
+            ResourceType.PERSON, [person.id]
+        )
+        has_profile = self.db.get(CharacterProfile, person.id) is not None
+        return self._serialize(person, links[person.id], has_profile)
+
+    def list_reads(self) -> list[PersonRead]:
         self.context.require(CampaignCapability.SHARED_RESOURCE_READ)
-        character_profile = self.db.get(CharacterProfile, person.id)
+        rows = self.db.exec(
+            select(Person, CharacterProfile.person_id)
+            .outerjoin(CharacterProfile, Person.id == CharacterProfile.person_id)
+            .where(Person.campaign_id == self.context.campaign_id)
+            .order_by(func.lower(Person.name), Person.id)
+        ).all()
+        links = self.tags.read_many(ResourceType.PERSON, [row.id for row, _ in rows])
+        return [
+            self._serialize(person, links[person.id], profile_id is not None)
+            for person, profile_id in rows
+        ]
+
+    def _serialize(
+        self, person: Person, links: ResourceTags, has_profile: bool
+    ) -> PersonRead:
         return PersonRead(
             revision=person.revision,
             updated_at=person.updated_at,
@@ -46,22 +69,11 @@ class PersonService:
             campaign_id=person.campaign_id,
             name=person.name,
             role=person.role,
-            faction=self.tags.get_relationship(
-                ResourceType.PERSON,
-                person.id,
-                RelationshipType.MEMBER_OF,
-            ),
-            location=self.tags.get_relationship(
-                ResourceType.PERSON,
-                person.id,
-                RelationshipType.LOCATED_IN,
-            ),
+            faction=links.relationships.get(RelationshipType.MEMBER_OF),
+            location=links.relationships.get(RelationshipType.LOCATED_IN),
             description=person.description,
-            tags=self.tags.list_tag_reads(
-                ResourceType.PERSON,
-                person.id,
-            ),
-            character_profile_available=character_profile is not None,
+            tags=links.tags,
+            character_profile_available=has_profile,
             is_active_character=(
                 self.context.active_character_person_id == person.id
             ),

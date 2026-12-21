@@ -25,7 +25,7 @@ from app.authorization.models import (
     CharacterNoteGrant,
 )
 from app.authorization.resource_policy import ResourceAccessPolicy
-from app.services.tags import TagService
+from app.services.tags import ResourceTags, TagService
 
 
 SEARCHABLE_RESOURCE_TYPES = tuple(ResourceType)
@@ -104,42 +104,50 @@ class SearchService:
         results: list[SearchResultDto] = []
 
         if ResourceType.PERSON in requested_types:
+            people = self._find_people(pattern)
+            links = self.tags.read_many(ResourceType.PERSON, [row.id for row in people])
             results.extend(
-                self._person_result(person, query)
-                for person in self._find_people(pattern)
+                self._person_result(row, query, links[row.id]) for row in people
             )
         if ResourceType.FACTION in requested_types:
+            factions = self._find_factions(pattern)
+            links = self.tags.read_many(ResourceType.FACTION, [row.id for row in factions])
             results.extend(
-                self._faction_result(faction, query)
-                for faction in self._find_factions(pattern)
+                self._faction_result(row, query, links[row.id]) for row in factions
             )
         if ResourceType.LOCATION in requested_types:
+            locations = self._find_locations(pattern)
+            links = self.tags.read_many(ResourceType.LOCATION, [row.id for row in locations])
             results.extend(
-                self._location_result(location, query)
-                for location in self._find_locations(pattern)
+                self._location_result(row, query, links[row.id]) for row in locations
             )
         if ResourceType.EPISODE in requested_types:
+            episodes = self._find_episodes(pattern)
+            links = self.tags.read_many(ResourceType.EPISODE, [row.id for row in episodes])
             results.extend(
-                self._episode_result(episode, query)
-                for episode in self._find_episodes(pattern)
+                self._episode_result(row, query, links[row.id]) for row in episodes
             )
         if ResourceType.CHARACTER_NOTE in requested_types:
+            notes = self._find_character_notes(pattern)
+            links = self.tags.read_many(
+                ResourceType.CHARACTER_NOTE, [note.id for note, _ in notes]
+            )
             results.extend(
                 self._note_result(
-                    note,
-                    query,
-                    ResourceType.CHARACTER_NOTE,
+                    note, query, ResourceType.CHARACTER_NOTE, name, links[note.id]
                 )
-                for note in self._find_character_notes(pattern)
+                for note, name in notes
             )
         if ResourceType.BACKSTORY_NOTE in requested_types:
+            notes = self._find_backstory_notes(pattern)
+            links = self.tags.read_many(
+                ResourceType.BACKSTORY_NOTE, [note.id for note, _ in notes]
+            )
             results.extend(
                 self._note_result(
-                    note,
-                    query,
-                    ResourceType.BACKSTORY_NOTE,
+                    note, query, ResourceType.BACKSTORY_NOTE, name, links[note.id]
                 )
-                for note in self._find_backstory_notes(pattern)
+                for note, name in notes
             )
 
         results.sort(
@@ -272,7 +280,7 @@ class SearchService:
     def _find_character_notes(
         self,
         pattern: str,
-    ) -> list[CharacterNote]:
+    ) -> list[tuple[CharacterNote, str]]:
         conditions = [
             CharacterNote.title.ilike(pattern, escape="\\"),
             CharacterNote.content.ilike(pattern, escape="\\"),
@@ -286,14 +294,14 @@ class SearchService:
             conditions.append(CharacterNote.id.in_(tag_owner_ids))
 
         return self.db.exec(
-            select(CharacterNote)
+            select(CharacterNote, Person.name)
             .join(
                 Person,
                 Person.id == CharacterNote.character_person_id,
             )
             .where(
-                CharacterNote.campaign_id
-                == self.context.campaign_id
+                CharacterNote.campaign_id == self.context.campaign_id,
+                Person.campaign_id == self.context.campaign_id,
             )
             .where(
                 self.policy.readable_clause(
@@ -307,7 +315,7 @@ class SearchService:
     def _find_backstory_notes(
         self,
         pattern: str,
-    ) -> list[BackstoryNote]:
+    ) -> list[tuple[BackstoryNote, str]]:
         conditions = [
             BackstoryNote.title.ilike(pattern, escape="\\"),
             BackstoryNote.content.ilike(pattern, escape="\\"),
@@ -321,14 +329,14 @@ class SearchService:
             conditions.append(BackstoryNote.id.in_(tag_owner_ids))
 
         return self.db.exec(
-            select(BackstoryNote)
+            select(BackstoryNote, Person.name)
             .join(
                 Person,
                 Person.id == BackstoryNote.character_person_id,
             )
             .where(
-                BackstoryNote.campaign_id
-                == self.context.campaign_id
+                BackstoryNote.campaign_id == self.context.campaign_id,
+                Person.campaign_id == self.context.campaign_id,
             )
             .where(
                 self.policy.readable_clause(
@@ -343,17 +351,10 @@ class SearchService:
         self,
         person: Person,
         query: str,
+        links: ResourceTags,
     ) -> SearchResultDto:
-        faction = self.tags.get_relationship(
-            ResourceType.PERSON,
-            person.id,
-            RelationshipType.MEMBER_OF,
-        )
-        location = self.tags.get_relationship(
-            ResourceType.PERSON,
-            person.id,
-            RelationshipType.LOCATED_IN,
-        )
+        faction = links.relationships.get(RelationshipType.MEMBER_OF)
+        location = links.relationships.get(RelationshipType.LOCATED_IN)
         matched_fields, relevance = _evaluate_search_fields(
             query,
             [
@@ -369,7 +370,7 @@ class SearchService:
                     location.label if location else "",
                     0.7,
                 ),
-                self._tag_field(ResourceType.PERSON, person.id),
+                self._tag_field(links),
                 SearchField(
                     "description",
                     person.description,
@@ -392,12 +393,9 @@ class SearchService:
         self,
         faction: Faction,
         query: str,
+        links: ResourceTags,
     ) -> SearchResultDto:
-        location = self.tags.get_relationship(
-            ResourceType.FACTION,
-            faction.id,
-            RelationshipType.BASED_IN,
-        )
+        location = links.relationships.get(RelationshipType.BASED_IN)
         matched_fields, relevance = _evaluate_search_fields(
             query,
             [
@@ -408,7 +406,7 @@ class SearchService:
                     location.label if location else "",
                     0.7,
                 ),
-                self._tag_field(ResourceType.FACTION, faction.id),
+                self._tag_field(links),
                 SearchField(
                     "description",
                     faction.description,
@@ -431,18 +429,15 @@ class SearchService:
         self,
         location: Location,
         query: str,
+        links: ResourceTags,
     ) -> SearchResultDto:
-        parent_location = self.tags.get_relationship(
-            ResourceType.LOCATION,
-            location.id,
-            RelationshipType.PART_OF,
-        )
+        parent_location = links.relationships.get(RelationshipType.PART_OF)
         matched_fields, relevance = _evaluate_search_fields(
             query,
             [
                 SearchField("name", location.name, 1.0),
                 SearchField("type", location.type, 0.7),
-                self._tag_field(ResourceType.LOCATION, location.id),
+                self._tag_field(links),
                 SearchField(
                     "description",
                     location.description,
@@ -470,13 +465,14 @@ class SearchService:
         self,
         episode: Episode,
         query: str,
+        links: ResourceTags,
     ) -> SearchResultDto:
         matched_fields, relevance = _evaluate_search_fields(
             query,
             [
                 SearchField("title", episode.title, 1.0),
                 SearchField("date", episode.date, 0.65),
-                self._tag_field(ResourceType.EPISODE, episode.id),
+                self._tag_field(links),
                 SearchField(
                     "description",
                     episode.content,
@@ -500,19 +496,14 @@ class SearchService:
         note: CharacterNote | BackstoryNote,
         query: str,
         resource_type: ResourceType,
+        character_name: str,
+        links: ResourceTags,
     ) -> SearchResultDto:
-        character = self.db.get(
-            Person,
-            note.character_person_id,
-        )
-        character_name = (
-            character.name if character else "Unknown character"
-        )
         matched_fields, relevance = _evaluate_search_fields(
             query,
             [
                 SearchField("title", note.title, 1.0),
-                self._tag_field(resource_type, note.id),
+                self._tag_field(links),
                 SearchField("character", character_name, 0.7),
                 SearchField("content", note.content, 0.55),
             ],
@@ -534,18 +525,6 @@ class SearchService:
             relevance=relevance,
         )
 
-    def _tag_field(
-        self,
-        resource_type: ResourceType,
-        resource_id: int,
-    ) -> SearchField:
-        return SearchField(
-            "tags",
-            " ".join(
-                self.tags.list_values(
-                    resource_type,
-                    resource_id,
-                )
-            ),
-            0.85,
-        )
+    @staticmethod
+    def _tag_field(links: ResourceTags) -> SearchField:
+        return SearchField("tags", " ".join(tag.value for tag in links.tags), 0.85)
