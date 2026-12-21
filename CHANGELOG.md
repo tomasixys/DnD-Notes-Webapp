@@ -23,6 +23,8 @@ and this changelog follows the structure described by
 - The header keeps the account button in reach on smaller screens. A compact
   menu replaces the scrolling links, and phone users can expand search on demand.
   Section tabs stay visible while browsing.
+- On narrow screens, a session picker replaces the full list so you can
+  reach notes and rolls without scrolling through earlier sessions.
 
 - Resolved and rejected issue reports now move out of the active administrator
   queue into a separate closed-report history, where they can still be reopened.
