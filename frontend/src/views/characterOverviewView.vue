@@ -17,6 +17,8 @@ import {
   apiUrl,
 } from "@/apihelpers"
 import ConfirmationPopup from "@/components/ConfirmationPopup.vue"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCharacterContext } from "@/composables/useCharacterContext"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -356,6 +358,8 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
   { campaignId: selectedCampaignId.value, resourceType: "character", resourceId: mode.value === "edit" ? character.value?.person.id ?? null : null, revision: character.value?.revision },
   { campaignId: selectedCampaignId.value, resourceType: "person", resourceId: mode.value === "edit" ? character.value?.person.id ?? null : null, revision: character.value?.person.revision },
 ] : [])
+
+provideTagSuggestions(() => mode.value !== "details")
 </script>
 
 <template>
@@ -433,14 +437,12 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
               Role
               <input v-model="form.role" type="text" placeholder="Wizard, fighter, cleric…" />
             </label>
-            <label>
-              Faction
-              <input v-model="form.faction" type="text" />
-            </label>
-            <label>
-              Location
-              <input v-model="form.location" type="text" />
-            </label>
+            <TagInput
+              v-model="form.faction" label="Faction" relationship="faction"
+            />
+            <TagInput
+              v-model="form.location" label="Location" relationship="location"
+            />
           </div>
 
           <label>
@@ -448,10 +450,10 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
             <textarea v-model="form.description" rows="5" />
           </label>
 
-          <label>
-            Tags
-            <input v-model="form.tags" type="text" placeholder="player character, wizard, academy" />
-          </label>
+          <TagInput
+            v-model="form.tags" label="Tags"
+            placeholder="player character, wizard, academy"
+          />
         </template>
 
         <label>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { reactive } from "vue"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -73,6 +75,8 @@ function parseTags(tags: string) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 }
+
+provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
 </script>
 
 <template>
@@ -180,14 +184,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Parent location
-              <input
-                v-model="locationForm.parentLocation"
-                type="text"
-                placeholder="Gernanti, Gernanti Mainland, Academy District..."
-              />
-            </label>
+            <TagInput
+              v-model="locationForm.parentLocation" label="Parent location" relationship="location" :exclude-id="viewMode === ViewModes.Edit ? selectedEntry?.id : undefined"
+              placeholder="Gernanti, Gernanti Mainland, Academy District..."
+            />
 
             <label>
               Description
@@ -198,14 +198,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Tags
-              <input
-                v-model="locationForm.tags"
-                type="text"
-                placeholder="city, academy, safehouse, dangerous, noble"
-              />
-            </label>
+            <TagInput
+              v-model="locationForm.tags" label="Tags"
+              placeholder="city, academy, safehouse, dangerous, noble"
+            />
 
             <div class="resource-form-actions">
               <button type="submit">

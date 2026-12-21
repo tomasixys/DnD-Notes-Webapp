@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { reactive } from "vue"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -85,6 +87,8 @@ function parseTags(tags: string) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 }
+
+provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
 </script>
 
 <template>
@@ -200,23 +204,15 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Faction
-              <input
-                v-model="personForm.faction"
-                type="text"
-                placeholder="Dragon Order, Beggars, Talmira's Church..."
-              />
-            </label>
+            <TagInput
+              v-model="personForm.faction" label="Faction" relationship="faction"
+              placeholder="Dragon Order, Beggars, Talmira's Church..."
+            />
 
-            <label>
-              Location
-              <input
-                v-model="personForm.location"
-                type="text"
-                placeholder="Gernanti magic academy, docks, mainland..."
-              />
-            </label>
+            <TagInput
+              v-model="personForm.location" label="Location" relationship="location"
+              placeholder="Gernanti magic academy, docks, mainland..."
+            />
 
             <label>
               Description
@@ -227,14 +223,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Tags
-              <input
-                v-model="personForm.tags"
-                type="text"
-                placeholder="ally, enemy, academy, recurring"
-              />
-            </label>
+            <TagInput
+              v-model="personForm.tags" label="Tags"
+              placeholder="ally, enemy, academy, recurring"
+            />
 
             <div class="resource-form-actions">
               <button type="submit">

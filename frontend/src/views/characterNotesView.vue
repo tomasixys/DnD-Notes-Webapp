@@ -14,6 +14,8 @@ import {
   PostAPI,
   PutAPI,
 } from "@/apihelpers"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCharacterContext } from "@/composables/useCharacterContext"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -375,6 +377,8 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
   resourceId: mode.value === "edit" ? selectedEntry.value?.id ?? null : null,
   revision: selectedEntry.value?.revision,
 }] : [])
+
+provideTagSuggestions(() => mode.value !== "details")
 </script>
 
 <template>
@@ -527,10 +531,10 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
               Notes
               <textarea v-model="form.content" rows="14" placeholder="Write here…" />
             </label>
-            <label>
-              Tags
-              <input v-model="form.tags" type="text" placeholder="urgent, person:Nalia, location:Gernanti" />
-            </label>
+            <TagInput
+              v-model="form.tags" label="Tags"
+              placeholder="urgent, person:Nalia, location:Gernanti"
+            />
             <p v-if="requestError" class="form-error">{{ requestError }}</p>
             <div class="resource-form-actions">
               <button type="submit">{{ mode === "create" ? "Save" : "Update" }}</button>

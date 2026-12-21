@@ -4,6 +4,8 @@ import { useConfirmation } from "@/composables/useConfirmation"
 import { ref, watch } from "vue"
 
 import { DeleteAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
 import { useSessionContext } from "@/composables/useSessionContext"
@@ -101,6 +103,8 @@ async function deleteSession() {
     deleting.value = false
   }
 }
+
+provideTagSuggestions(() => draft.value !== null)
 </script>
 
 <template>
@@ -135,10 +139,10 @@ async function deleteSession() {
             placeholder="Write the session summary here…"
           />
         </label>
-        <label>
-          Tags
-          <input :disabled="draft.saving" v-model="draft.form.tags" type="text" placeholder="Gernanti, cult, Nalia" />
-        </label>
+        <TagInput
+          v-model="draft.form.tags" label="Tags" :disabled="draft.saving"
+          placeholder="Gernanti, cult, Nalia"
+        />
 
         <p v-if="draft.error" class="form-error">{{ draft.error }}</p>
 

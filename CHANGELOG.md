@@ -10,6 +10,8 @@ and this changelog follows the structure described by
 
 ### Added
 
+- Tag fields suggest existing campaign tags and linked entries as you type.
+  Faction, location and parent location fields also suggest matching names.
 - Added Changelog and Known Issues pages to the account menu.
 - Users can report issues from inside the application and track their status.
   Reports remain private until an administrator acknowledges and publishes
