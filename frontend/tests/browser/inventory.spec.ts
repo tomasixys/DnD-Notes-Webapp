@@ -38,7 +38,7 @@ test("inventory filters and sorts without losing an item draft", async ({ page }
   await (await dialog).dismiss()
   await click
   await expect(name).toHaveValue("Lantern")
-  await expect(page).toHaveURL(/inventory\/1$/)
+  await expect(page).toHaveURL(/inventory\/1\?campaign=1$/)
 })
 
 test("item and purse updates use successive revisions and reject invalid transfers", async ({ page }) => {
@@ -86,7 +86,7 @@ test("creating an item opens the saved record without a discard prompt", async (
   const form = page.locator(".item-form")
   await form.getByLabel("Name").fill("Rope")
   await form.getByRole("button", { name: "Add item" }).click()
-  await expect(page).toHaveURL(/inventory\/3$/)
+  await expect(page).toHaveURL(/inventory\/3\?campaign=1$/)
   await expect(page.getByRole("heading", { name: "Rope" })).toBeVisible()
 })
 

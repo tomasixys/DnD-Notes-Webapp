@@ -20,6 +20,8 @@ and this changelog follows the structure described by
 
 ### Changed
 
+- Campaign links include the campaign ID. Older links use the selected
+  campaign, and unavailable campaign links show an access message.
 - Destructive actions now use a shared confirmation dialog. Dialogs support
   Escape, keep focus inside and return it to the previous control on dismissal.
 - The header keeps the account button in reach on smaller screens. A compact

@@ -42,7 +42,7 @@ test("mobile menu supports keyboard dismissal and navigation to every section", 
   await expect(links.first()).toBeHidden()
   await menu.click()
   await page.getByRole("link", { name: "People" }).click()
-  await expect(page).toHaveURL(/\/people$/)
+  await expect(page).toHaveURL(/\/people\?campaign=1$/)
   await expect(menu).toHaveAttribute("aria-expanded", "false")
 })
 

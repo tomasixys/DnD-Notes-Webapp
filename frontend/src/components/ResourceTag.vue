@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue"
-import { useRouter } from "vue-router"
+import { useRoute, useRouter } from "vue-router"
 
 import type { ResourceTagDto } from "@/types/DataTransferObjects"
 import type { ResourceType } from "@/types/resourceTypes"
@@ -9,6 +9,7 @@ const props = defineProps<{
   tag: ResourceTagDto
 }>()
 
+const route = useRoute()
 const router = useRouter()
 
 const routeNames: Partial<Record<ResourceType, string>> = {
@@ -56,6 +57,7 @@ async function openReference() {
 
   await router.push({
     name: routeName,
+    query: { campaign: route.query.campaign },
     params: { id: props.tag.referenceId },
   })
 }

@@ -15,6 +15,7 @@ const {
   selectedCampaignBannerUrl,
 } = useCampaignStore()
 
+const campaignQuery = computed(() => selectedCampaignId.value ? { campaign: selectedCampaignId.value } : {})
 const campaignName = computed(() => selectedCampaign.value?.name ?? "Campaign Notes")
 const mainLinks = [
   { label: "Sessions", to: "/sessions/notes" },
@@ -46,6 +47,7 @@ const submenuLinks = computed(() => {
       label: child.meta?.label ?? child.name,
       to: {
         name: child.name,
+        query: campaignQuery.value,
         params: {
           ...(route.params.personId
             ? { personId: route.params.personId }
@@ -182,35 +184,13 @@ const canSearch = computed(() => {
   )
 })
 
+watch(selectedCampaignId, () => { searchPhrase.value = "" })
 watch(
-  () => [route.name, route.query.q],
-  ([routeName, queryValue]) => {
-    if (
-      route.meta.authPage === true
-      || route.meta.accountPage === true
-      || !auth.isAuthenticated.value
-    ) {
-      return
-    }
-
-    if (selectedCampaignId.value === null && routeName !== "Dashboard") {
-      searchPhrase.value = ""
-      router.push({name: "Dashboard" })
-      return
-    }
-
-    if (routeName !== "Search") {
-      return
-    }
-
-    const value = Array.isArray(queryValue)
-      ? queryValue[0]
-      : queryValue
-
-    searchPhrase.value =
-      typeof value === "string"
-        ? value
-        : ""
+  () => [route.name, route.query.q, route.query.campaign],
+  () => {
+    if (route.name !== "Search") return
+    const value = Array.isArray(route.query.q) ? route.query.q[0] : route.query.q
+    searchPhrase.value = typeof value === "string" ? value : ""
   },
   { immediate: true },
 )
@@ -234,6 +214,7 @@ async function submitSearch() {
     name: "Search",
     query: {
       q: query,
+      campaign: selectedCampaignId.value,
       ...(existingTypes ? { types: existingTypes } : {}),
     },
   })
@@ -244,7 +225,7 @@ async function submitSearch() {
 <template>
   <header id="app-header">
     <nav id="main-nav" aria-label="Main navigation" @keydown.esc="panel && closePanel()">
-      <RouterLink class="main-nav-link main-nav-link-home" to="/dashboard" :title="campaignName">
+      <RouterLink class="main-nav-link main-nav-link-home" :to="{ path: '/dashboard', query: campaignQuery }" :title="campaignName">
         <span>{{ campaignName }}</span>
       </RouterLink>
 
@@ -270,7 +251,7 @@ async function submitSearch() {
         <RouterLink
           v-for="(link, index) in mainLinks"
           :key="link.to"
-          :to="link.to"
+          :to="{ path: link.to, query: campaignQuery }"
           class="main-nav-link"
           :class="{ 'main-nav-link-group-active': activeMainLinkIndex === index }"
           :data-main-nav-index="index"

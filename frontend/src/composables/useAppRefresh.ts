@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { useRoute } from "vue-router"
+import { useRoute, useRouter } from "vue-router"
 
 import { GetAPI, isApiFailure } from "@/apihelpers"
 import { useAccountNotificationStore } from "@/stores/accountNotificationStore"
@@ -11,6 +11,7 @@ import type { CampaignsDto } from "@/types/DataTransferObjects"
 
 export function useAppRefresh() {
   const route = useRoute()
+  const router = useRouter()
   const auth = useAuthStore()
   const notifications = useAccountNotificationStore()
   const { selectedCampaignId, setCampaigns } = useCampaignStore()
@@ -41,6 +42,10 @@ export function useAppRefresh() {
     refreshFailed.value = false
     setCampaigns(response)
     useSearchStore().clearSearchCache()
+    if (campaignId !== selectedCampaignId.value) {
+      await router.replace({ name: "Dashboard" })
+      return
+    }
     concurrency.refreshCurrentView(campaignId)
   }
 

@@ -361,6 +361,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         class="button-link"
         :to="{
           name: 'CharacterOverview',
+          query: { campaign: selectedCampaignId },
           params: route.params.personId ? { personId: route.params.personId } : {},
         }"
       >

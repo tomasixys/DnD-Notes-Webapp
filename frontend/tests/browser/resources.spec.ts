@@ -30,7 +30,7 @@ test("deleting a character from People warns about linked records before sending
   expect(deletes).toBe(0)
   await button.click()
   await dialog.getByRole("button", { name: "Delete entry" }).click()
-  await expect(page).toHaveURL(/\/people\/2$/)
+  await expect(page).toHaveURL(/\/people\/2\?campaign=1$/)
   expect(deletes).toBe(1)
 })
 

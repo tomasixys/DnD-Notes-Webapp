@@ -8,7 +8,7 @@ import { ViewModes } from "@/types/viewTypes"
 import { RouterLink } from "vue-router"
 import { useCampaignStore } from "@/stores/campaignStore"
 
-const { setCampaignActiveCharacter } = useCampaignStore()
+const { selectedCampaignId, setCampaignActiveCharacter } = useCampaignStore()
 const { canWriteSharedResources, canWriteCharacterFor } = useCampaignAuthorization()
 
 const personForm = reactive({
@@ -269,6 +269,7 @@ function parseTags(tags: string) {
                 class="button-link"
                 :to="{
                   name: 'CharacterOverview',
+                  query: { campaign: selectedCampaignId },
                   params: { personId: selectedEntry.id },
                 }"
               >

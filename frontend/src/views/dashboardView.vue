@@ -2,7 +2,8 @@
 import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
-import { reactive, computed, ref, onBeforeMount } from "vue"
+import { useRouter } from "vue-router"
+import { reactive, ref, onBeforeMount, onBeforeUnmount } from "vue"
 import type {
   CampaignCapability,
   CampaignsDto,
@@ -10,7 +11,6 @@ import type {
 } from "@/types/DataTransferObjects";
 import { ViewModes } from "@/types/viewTypes";
 import {
-  apiUrl,
   DeleteAPI,
   DownloadAPI,
   GetAPI,
@@ -21,23 +21,19 @@ import {
 import { useCampaignStore } from "@/stores/campaignStore";
 import { withExpectedRevision } from "@/utils/concurrency";
 
-
 import { useAuthStore } from "@/stores/authStore"
 const confirmAction = useConfirmation()
+const router = useRouter()
 const auth = useAuthStore()
 
 const {
   campaigns,
-    selectedCampaignId,
-    selectedCampaign,
-    selectedCampaignImageUrl,
-    selectedCampaignBannerUrl,
-    hasSelectedCampaign,
-    setCampaigns,
-    upsertCampaign,
-    removeCampaign,
-    selectCampaign,
-    clearSelectedCampaign,
+  selectedCampaignId,
+  selectedCampaign,
+  selectedCampaignImageUrl,
+  setCampaigns,
+  upsertCampaign,
+  removeCampaign,
 } = useCampaignStore()
 
 const defaultCampaigndto: CampaignsDto = {
@@ -64,8 +60,6 @@ const editingCampaignId = ref<number | null>(null)
 const newCampaignImageFile = ref<File | null>(null)
 const newCampaignBannerFile = ref<File | null>(null)
 
-
-
 function campaignCan(
   campaign: CampaignsDto,
   capability: CampaignCapability,
@@ -79,10 +73,9 @@ function clearNewCampaignForm() {
   newCampaignBannerFile.value = null
 }
 
-
-onBeforeMount(async () => {
-  await fetchCampaigns();
-})
+let active = true
+onBeforeMount(fetchCampaigns)
+onBeforeUnmount(() => { active = false })
 
 function showCurrentCampaign() {
   viewMode.value = ViewModes.Current
@@ -99,14 +92,13 @@ function showNewCampaignForm() {
 }
 
 function showEditCampaignForm(campaignId: number) {
-  selectCampaign(campaignId)
-
+  const campaign = campaigns.value.find(entry => entry.id === campaignId)
+  if (!campaign || !campaignCan(campaign, "campaign.update")) return
   editingCampaignId.value = campaignId
-
-  newCampaign.revision = selectedCampaign.value?.revision ?? 1
-  newCampaign.name = selectedCampaign.value?.name ?? ""
-  newCampaign.playerCharacter = selectedCampaign.value?.playerCharacter ?? ""
-  newCampaign.description = selectedCampaign.value?.description ?? ""
+  newCampaign.revision = campaign.revision
+  newCampaign.name = campaign.name
+  newCampaign.playerCharacter = campaign.playerCharacter
+  newCampaign.description = campaign.description
   newCampaignImageFile.value = null
   newCampaignBannerFile.value = null
 
@@ -114,11 +106,9 @@ function showEditCampaignForm(campaignId: number) {
 }
 
 function switchCampaign(campaignId: number) {
-  selectCampaign(campaignId)
   viewMode.value = ViewModes.Current
+  void router.push({ name: "Dashboard", query: { campaign: campaignId } })
 }
-
-
 
 async function submitCampaign() {
   requestError.value = ""
@@ -153,17 +143,16 @@ function buildCampaignFormData(): FormData {
 
 async function fetchCampaigns() {
   requestError.value = ""
-    const response = await GetAPI<CampaignsDto[]>("campaigns")
-
-    if (isApiFailure(response)) {
-        requestError.value = "Could not fetch campaign data. " + response.message
-        return
-    }
-    if (!Array.isArray(response)) {
-        requestError.value = "Failed to fetch campaigns: Response is not an array"
-        return
-    }
-    setCampaigns(response)
+  const response = await GetAPI<CampaignsDto[]>("campaigns")
+  if (!active) return
+  if (isApiFailure(response) || !Array.isArray(response)) {
+    requestError.value = "Could not refresh campaigns."
+    return
+  }
+  setCampaigns(response)
+  if (String(selectedCampaignId.value ?? "") !== (router.currentRoute.value.query.campaign ?? "")) {
+    await router.replace({ name: "Dashboard", query: { campaign: selectedCampaignId.value ?? undefined } })
+  }
 }
 
 async function createCampaign() {
@@ -237,6 +226,7 @@ async function deleteCampaign(campaignId: number) {
     return
   }
   removeCampaign(response.deletedId)
+  await router.replace({ name: "Dashboard", query: { campaign: selectedCampaignId.value ?? undefined } })
 }
 
 async function exportCampaign(campaignId: number) {
@@ -286,23 +276,6 @@ function onCampaignBannerSelected(event: Event) {
   const input = event.target as HTMLInputElement
   newCampaignBannerFile.value = input.files?.[0] ?? null
 }
-
-const campaignImagePreviewUrl = computed(() => {
-  if (newCampaignImageFile.value) {
-    return URL.createObjectURL(newCampaignImageFile.value)
-  }
-
-  return selectedCampaignImageUrl.value ?? ""
-})
-
-const campaignBannerPreviewUrl = computed(() => {
-  if (newCampaignBannerFile.value) {
-    return URL.createObjectURL(newCampaignBannerFile.value)
-  }
-
-  return selectedCampaignBannerUrl.value ?? ""
-})
-
 
 useDraftGuard(
   () => viewMode.value === ViewModes.Create || viewMode.value === ViewModes.Edit,
@@ -395,8 +368,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
         viewMode === ViewModes.Create
         || (
           viewMode === ViewModes.Edit
-          && selectedCampaign
-          && campaignCan(selectedCampaign, 'campaign.update')
+          && editingCampaignId
         )
       "
       class="dashboard-card"

@@ -120,7 +120,7 @@ onBeforeUnmount(() => clearInterval(refreshTimer))
       <RouterLink
         v-if="acceptedCampaignId"
         class="button-link"
-        to="/dashboard"
+        :to="{ name: 'Dashboard', query: { campaign: acceptedCampaignId } }"
       >
         Open campaign
       </RouterLink>

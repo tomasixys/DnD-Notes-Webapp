@@ -133,6 +133,7 @@ function getResultRoute(result: SearchResultDto) {
   ) {
     return {
       name: resourceOption?.routeName,
+      query: { campaign: selectedCampaignId.value },
       params: {
         personId: result.parentResourceId ?? "",
         noteId: result.resourceId,
@@ -142,6 +143,7 @@ function getResultRoute(result: SearchResultDto) {
 
   return {
     name: resourceOption?.routeName,
+    query: { campaign: selectedCampaignId.value },
     params: { id: result.resourceId },
   }
 }
@@ -164,6 +166,7 @@ async function submitSearch() {
     name: "Search",
     query: {
       q: query,
+      campaign: selectedCampaignId.value,
       ...(allTypesSelected
         ? {}
         : { types: types.join(",") }),

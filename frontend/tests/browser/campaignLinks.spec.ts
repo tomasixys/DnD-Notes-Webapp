@@ -1,0 +1,49 @@
+import { expect, test } from "@playwright/test"
+import { mockCampaign } from "./campaign"
+
+test.beforeEach(async ({ page }) => {
+  await mockCampaign(page)
+  await page.route("**/api/campaigns", route => route.fulfill({ json: ["Coast", "Mountain"].map((name, i) => ({
+    id: i + 1, name, membership_role: "owner", assigned_character_person_id: null,
+    capabilities: ["campaign.read", "shared_resource.write"], session_count: 1,
+  })) }))
+  for (const id of [1, 2]) {
+    await page.route(`**/api/campaigns/${id}/sessions`, route => route.fulfill({ json: [{
+      id: 7, campaign_id: id, title: "Quest " + id, revision: 1,
+      date: "2026-01-01", description: "", tags: [],
+    }] }))
+  }
+})
+
+test("explicit campaign links override local selection and survive reload and copied links", async ({ page }) => {
+  await page.goto("/sessions/7/notes?campaign=2")
+  await expect(page.getByRole("heading", { name: "Quest 2" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Rolls" })).toHaveAttribute("href", "/sessions/7/rolls?campaign=2")
+  await expect(page.getByRole("link", { name: "People" })).toHaveAttribute("href", "/people?campaign=2")
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Quest 2" })).toBeVisible()
+  await page.goto("/sessions/7/notes")
+  await expect(page).toHaveURL(/notes\?campaign=2$/)
+})
+
+test("an unavailable or ambiguous campaign never opens another campaign's data", async ({ page }) => {
+  const requests: string[] = []
+  page.on("request", request => {
+    if (request.url().endsWith("/sessions")) requests.push(request.url())
+  })
+  for (const query of ["campaign=999", "campaign=1&campaign=2", "campaign=abc"]) {
+    await page.goto("/sessions/7/notes?" + query)
+    await expect(page.getByText(/This campaign is unavailable/)).toBeVisible()
+  }
+  expect(requests).toEqual([])
+})
+
+test("campaign selection and browser history stay in sync", async ({ page }) => {
+  await page.goto("/dashboard?campaign=1")
+  await page.getByRole("button", { name: "Campaign list" }).click()
+  await page.getByRole("listitem").filter({ hasText: "Mountain" }).getByRole("button", { name: "Select Campaign" }).click()
+  await expect(page).toHaveURL(/dashboard\/campaign\?campaign=2$/)
+  await expect(page.getByRole("heading", { name: "Mountain" })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole("heading", { name: "Coast" })).toBeVisible()
+})
