@@ -19,7 +19,7 @@ from .v7 import migrate_to_v7
 
 CURRENT_DATABASE_VERSION = 7
 PORTABLE_BASELINE_REVISION = "0001_current_schema"
-PORTABLE_HEAD_REVISION = "0004_add_issue_reports"
+PORTABLE_HEAD_REVISION = "0005_repair_issue_reports"
 PORTABLE_MIGRATION_DIR = Path(__file__).resolve().parent / "portable"
 
 MIGRATIONS = {
@@ -94,41 +94,28 @@ def _alembic_config(connection: Connection) -> Config:
     return config
 
 
-def _application_tables(connection: Connection) -> set[str]:
-    return {
-        table_name
-        for table_name in inspect(connection).get_table_names()
-        if table_name != "alembic_version"
-    }
-
-
 def run_database_migrations(engine: Engine) -> None:
     with engine.begin() as connection:
         tables = set(inspect(connection).get_table_names())
         config = _alembic_config(connection)
 
-        if "alembic_version" in tables:
-            command.upgrade(config, "head")
-            migrate_development_schema(connection)
-            return
+        if tables and "alembic_version" not in tables:
+            if connection.dialect.name != "sqlite":
+                raise MigrationStateError(
+                    "Refusing to adopt a non-empty PostgreSQL database without "
+                    "Alembic version history. Use an empty database or an "
+                    "explicit, reviewed baseline process."
+                )
+            _run_legacy_sqlite_migrations(connection)
+            # Only the baseline is guaranteed by the adoption bridge. Run
+            # subsequent portable revisions even if a legacy step skipped work.
+            command.stamp(config, PORTABLE_BASELINE_REVISION)
 
-        application_tables = _application_tables(connection)
-        if not application_tables:
-            command.upgrade(config, "head")
-            migrate_development_schema(connection)
-            if connection.dialect.name == "sqlite":
+        command.upgrade(config, "head")
+        migrate_development_schema(connection)
+        if connection.dialect.name == "sqlite":
+            version = connection.exec_driver_sql("PRAGMA user_version").scalar_one()
+            if version < CURRENT_DATABASE_VERSION:
                 connection.execute(
                     text(f"PRAGMA user_version = {CURRENT_DATABASE_VERSION}")
                 )
-            return
-
-        if connection.dialect.name != "sqlite":
-            raise MigrationStateError(
-                "Refusing to adopt a non-empty PostgreSQL database without "
-                "Alembic version history. Use an empty database or an "
-                "explicit, reviewed baseline process."
-            )
-
-        _run_legacy_sqlite_migrations(connection)
-        command.stamp(config, "head")
-        migrate_development_schema(connection)

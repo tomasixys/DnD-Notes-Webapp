@@ -162,6 +162,32 @@ class IssueReportServiceTests(unittest.TestCase):
 
 
 class IssueReportMigrationTests(unittest.TestCase):
+    def test_adoption_creates_issue_reports_before_stamping_head(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE campaign (id INTEGER PRIMARY KEY)"))
+            connection.execute(text("PRAGMA user_version = 4"))
+
+        run_database_migrations(engine)
+        self.assertIn("issue_report", inspect(engine).get_table_names())
+
+    def test_repairs_legacy_adoption_already_stamped_at_0004(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE app_user (id INTEGER PRIMARY KEY)"))
+            connection.execute(text(
+                "CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)"
+            ))
+            connection.execute(text(
+                "INSERT INTO alembic_version VALUES ('0004_add_issue_reports')"
+            ))
+
+        run_database_migrations(engine)
+        run_database_migrations(engine)
+        self.assertIn("issue_report", inspect(engine).get_table_names())
+
     def test_v7_creates_issue_report_table_and_indexes(self):
         engine = create_engine("sqlite://")
         try:

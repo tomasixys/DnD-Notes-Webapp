@@ -14,6 +14,7 @@ from app.database import (
     resolve_database_url,
 )
 from app.migrations import (
+    CURRENT_DATABASE_VERSION,
     PORTABLE_HEAD_REVISION,
     run_database_migrations,
 )
@@ -271,6 +272,10 @@ class DatabaseConfigurationTests(unittest.TestCase):
                 with engine.connect() as connection:
                     self.assertEqual(
                         [], connection.execute(text("PRAGMA foreign_key_check")).all()
+                    )
+                    self.assertEqual(
+                        CURRENT_DATABASE_VERSION,
+                        connection.execute(text("PRAGMA user_version")).scalar_one(),
                     )
                     columns = {
                         row[1]

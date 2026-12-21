@@ -291,11 +291,15 @@ Alembic in `app/migrations/portable` owns the cross-database migration history.
 Its first revision is a current-schema baseline used to create empty SQLite and
 PostgreSQL databases.
 
-The original numbered SQLite migrations remain as an adoption bridge. An
-existing SQLite database is backed up, upgraded through legacy schema version
-4 plus the final development hook, and stamped at the Alembic baseline in the
-same startup operation. A non-empty PostgreSQL database without Alembic history
-is rejected and requires an explicit reviewed adoption process.
+SQLite databases without Alembic history use the numbered migrations through
+legacy version 7 and the development hook. Startup stamps the baseline and
+runs every subsequent Alembic upgrade. Databases with Alembic history start
+at their recorded revision. Before upgrading an older SQLite user version,
+startup preserves a `.pre-v7.bak` copy if one does not already exist.
+SQLite must support native `DROP COLUMN` (3.35 or later) to remove stored
+session numbers without rebuilding the parent table and cascading deletes
+into `rollentry`. PostgreSQL requires an empty database or existing Alembic
+history unless an operator follows an explicit adoption process.
 
 PostgreSQL integration tests create a unique temporary schema and remove only
 that generated schema. CI runs them against a disposable PostgreSQL service.

@@ -32,6 +32,7 @@ and this changelog follows the structure described by
 ### Fixed
 
 - SQLite upgrades preserve existing rolls when removing session numbers.
+  Startup also repairs the missing issue reports table on affected upgrades.
 - Scrolling past the end of a long resource list now continues scrolling the
   main page naturally.
 
