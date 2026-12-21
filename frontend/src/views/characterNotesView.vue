@@ -41,11 +41,24 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const { selectedCampaignId } = useCampaignStore()
-const { character, loading } = useCharacterContext()
+const { character, loading, errorMessage, loadCharacter } = useCharacterContext()
 
 const entries = ref<CharacterNoteDto[]>([])
 const members = ref<CampaignMembershipDto[]>([])
 const entriesLoading = ref(false)
+const loadFailed = ref(false)
+const membersLoading = ref(false)
+const membersFailed = ref(false)
+const visibilityLabels = {
+  campaign: "Campaign",
+  restricted: "Restricted",
+  private: "Private",
+}
+const audience = {
+  campaign: "Everyone in this campaign can read this entry, including its title and tags.",
+  restricted: "Only the entry owner and selected members can read this entry. Writing also requires character editing permission.",
+  private: "Only the entry owner can read this entry. Campaign owners do not automatically have access.",
+}
 const mode = ref<"details" | "create" | "edit">("details")
 const requestError = ref("")
 let entriesRequestGeneration = 0
@@ -139,12 +152,19 @@ function resetForm() {
 async function loadMembersForEditor() {
   const campaignId = selectedCampaignId.value
   if (!campaignId || membersCampaignId === campaignId) return
+  if (membersLoading.value) return
+  membersLoading.value = true
+  membersFailed.value = false
   members.value = []
   const response = await GetAPI<CampaignMembershipDto[]>(
     `campaigns/${campaignId}/members`,
   )
+  membersLoading.value = false
   if (selectedCampaignId.value !== campaignId) return
-  if (isApiFailure(response)) return
+  if (!Array.isArray(response)) {
+    membersFailed.value = true
+    return
+  }
   members.value = response
   membersCampaignId = campaignId
 }
@@ -152,7 +172,6 @@ async function loadMembersForEditor() {
 function showCreateForm() {
   resetForm()
   mode.value = "create"
-  void loadMembersForEditor()
 }
 
 function showEditForm() {
@@ -168,8 +187,11 @@ function showEditForm() {
     ]),
   )
   mode.value = "edit"
-  void loadMembersForEditor()
 }
+
+watch([mode, () => form.visibility], ([state, visibility]) => {
+  if (state !== "details" && visibility === "restricted") void loadMembersForEditor()
+})
 
 function cancelForm() {
   resetForm()
@@ -181,6 +203,12 @@ function parseTags(value: string) {
     .split(",")
     .map((tag) => tag.trim())
     .filter(Boolean)
+}
+
+function setGrant(userId: number, event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  if (value === "none") delete form.grantPermissions[userId]
+  else if (value === "read" || value === "write") form.grantPermissions[userId] = value
 }
 
 function notePayload(): CharacterNoteDataDto {
@@ -205,6 +233,7 @@ function notesEndpoint() {
 }
 
 async function fetchEntries() {
+  loadFailed.value = false
   const requestGeneration = ++entriesRequestGeneration
   entries.value = []
   mode.value = "details"
@@ -223,10 +252,12 @@ async function fetchEntries() {
   if (requestGeneration !== entriesRequestGeneration) return
   entriesLoading.value = false
   if (isApiFailure(response)) {
+    loadFailed.value = true
     requestError.value = `The ${sectionTitle.value.toLowerCase()} could not be loaded.`
     return
   }
   if (!Array.isArray(response)) {
+    loadFailed.value = true
     requestError.value = `The ${sectionTitle.value.toLowerCase()} response was invalid.`
     return
   }
@@ -343,7 +374,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         <p>{{ sectionDescription }}</p>
       </div>
       <button
-        v-if="character && canWriteCharacter && mode === 'details' && !entriesLoading"
+        v-if="character && canWriteCharacter && mode === 'details' && !entriesLoading && !loadFailed"
         type="button"
         @click="showCreateForm"
       >
@@ -353,6 +384,11 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
 
     <article v-if="loading" class="resource-detail-panel">
       <p class="empty-text">Loading character…</p>
+    </article>
+
+    <article v-else-if="errorMessage || loadFailed" class="resource-detail-panel">
+      <p role="alert" class="form-error">{{ errorMessage || requestError }}</p>
+      <button type="button" @click="errorMessage ? loadCharacter() : fetchEntries()">Retry</button>
     </article>
 
     <article v-else-if="!character" class="resource-detail-panel character-empty-state">
@@ -391,7 +427,10 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
               <span class="resource-list-kicker">{{ singularTitle }}</span>
               <span class="resource-list-title">{{ entry.title }}</span>
               <span class="resource-list-meta">
-                {{ entry.visibility }} &middot; Updated
+                <span class="visibility-badge" :data-visibility="entry.visibility">
+                  {{ visibilityLabels[entry.visibility] }}
+                </span>
+                Updated
                 {{ formatUpdatedAt(entry.updatedAt) }}
               </span>
             </button>
@@ -418,18 +457,6 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
             class="resource-form"
             @submit.prevent="mode === 'create' ? createEntry() : updateEntry()"
           >
-            <label>
-              Name
-              <input v-model="form.title" type="text" required placeholder="Shopping list, family, motivation…" />
-            </label>
-            <label>
-              Notes
-              <textarea v-model="form.content" rows="14" placeholder="Write here…" />
-            </label>
-            <label>
-              Tags
-              <input v-model="form.tags" type="text" placeholder="urgent, person:Nalia, location:Gernanti" />
-            </label>
             <fieldset
               class="visibility-controls"
               :disabled="mode === 'edit' && !selectedEntry?.canManageAccess"
@@ -443,8 +470,9 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
                   <option value="private">Only me</option>
                 </select>
               </label>
-              <p class="empty-text">
-                Campaign owners do not automatically see private or restricted entries.
+              <p class="empty-text" aria-live="polite">{{ audience[form.visibility] }}</p>
+              <p v-if="mode === 'edit' && !selectedEntry?.canManageAccess">
+                You can edit this entry. Only its owner can change sharing.
               </p>
               <div
                 v-if="form.visibility === 'restricted'"
@@ -459,7 +487,8 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
                     <small>@{{ member.username }}</small>
                   </span>
                   <select
-                    v-model="form.grantPermissions[member.userId]"
+                    :value="form.grantPermissions[member.userId] ?? 'none'"
+                    @change="setGrant(member.userId, $event)"
                     :aria-label="`Access for ${member.username}`"
                   >
                     <option value="none">No access</option>
@@ -467,11 +496,28 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
                     <option value="write">Can write</option>
                   </select>
                 </label>
-                <p v-if="!grantCandidates.length" class="empty-text">
-                  Invite another campaign member before restricting access.
+                <p v-if="membersLoading" role="status">Loading members…</p>
+                <div v-else-if="membersFailed" role="alert">
+                  Could not load members.
+                  <button type="button" @click="loadMembersForEditor">Retry</button>
+                </div>
+                <p v-else-if="!grantCandidates.length" class="empty-text">
+                  There are no other members to share with.
                 </p>
               </div>
             </fieldset>
+            <label>
+              Name
+              <input v-model="form.title" type="text" required placeholder="Shopping list, family, motivation…" />
+            </label>
+            <label>
+              Notes
+              <textarea v-model="form.content" rows="14" placeholder="Write here…" />
+            </label>
+            <label>
+              Tags
+              <input v-model="form.tags" type="text" placeholder="urgent, person:Nalia, location:Gernanti" />
+            </label>
             <p v-if="requestError" class="form-error">{{ requestError }}</p>
             <div class="resource-form-actions">
               <button type="submit">{{ mode === "create" ? "Save" : "Update" }}</button>
@@ -484,7 +530,9 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
           <header class="resource-detail-header with-actions">
             <div class="resource-detail-title">
               <p class="resource-detail-kicker">
-                {{ selectedEntry.visibility }} &middot;
+                <span class="visibility-badge" :data-visibility="selectedEntry.visibility">
+                  {{ visibilityLabels[selectedEntry.visibility] }}
+                </span>
                 Updated {{ formatUpdatedAt(selectedEntry.updatedAt) }}
               </p>
               <h3>{{ selectedEntry.title }}</h3>
@@ -495,6 +543,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
             </div>
           </header>
 
+          <p v-if="requestError" role="alert" class="form-error">{{ requestError }}</p>
           <p class="resource-description">
             {{ selectedEntry.content || "This entry is empty." }}
           </p>
@@ -520,6 +569,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         </template>
 
         <p v-else-if="requestError" class="form-error">{{ requestError }}</p>
+        <p v-else-if="noteIdFromRoute" role="alert">This entry is unavailable or you do not have access.</p>
         <p v-else class="empty-text">
           Select an entry or add a new {{ singularTitle }}.
         </p>
@@ -529,7 +579,31 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
 </template>
 
 <style scoped>
+.visibility-badge {
+  display: inline-block;
+  padding: 0.12rem 0.45rem;
+  border-radius: 0.4rem;
+  margin-right: 0.3rem;
+  background: #284238;
+  color: #bcf2d8;
+}
+
+.visibility-badge[data-visibility="private"] {
+  background: #413152;
+  color: #e5d2fa;
+}
+
+.visibility-badge[data-visibility="restricted"] {
+  background: #523821;
+  color: #ffdb9b;
+}
+
+.visibility-controls p {
+  margin: 0;
+}
+
 .visibility-controls {
+  min-width: 0;
   display: grid;
   gap: 0.75rem;
   margin: 0;
@@ -548,6 +622,8 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
 }
 
 .grant-list label {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   justify-content: space-between;

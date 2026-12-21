@@ -369,6 +369,10 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         <h3>{{ mode === "create" ? "Character profile" : character?.person.name }}</h3>
       </header>
 
+      <p class="sharing-notice">
+        Everyone in the campaign can see this profile, including the portrait, biography and tags.
+        For private details, use Notes or Backstory and choose Only me before saving.
+      </p>
       <form
         class="resource-form character-form"
         @submit.prevent="mode === 'create' ? createCharacter() : updateCharacter()"
@@ -581,3 +585,13 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
     />
   </section>
 </template>
+
+<style scoped>
+.sharing-notice {
+  max-width: 70ch;
+  padding: 0.8rem 1rem;
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-bg-soft);
+  line-height: 1.5;
+}
+</style>

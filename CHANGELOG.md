@@ -20,6 +20,8 @@ and this changelog follows the structure described by
 
 ### Changed
 
+- Character profiles explain campaign sharing before you write. Notes and
+  backstory show the audience first and label private, restricted and campaign entries.
 - The dashboard opens the latest session by play date, links to your character
   and shows up to five recently viewed shared entries for this campaign in this tab.
 - Campaign links include the campaign ID. Older links use the selected
