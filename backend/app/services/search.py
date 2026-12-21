@@ -528,7 +528,7 @@ class SearchService:
             resource_id=note.id,
             parent_resource_id=note.character_person_id,
             title=note.title,
-            context=f"{context_label} Â· {character_name}",
+            context=f"{context_label} · {character_name}",
             snippet=note.content or "",
             matched_fields=matched_fields,
             relevance=relevance,

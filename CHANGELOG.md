@@ -42,6 +42,7 @@ and this changelog follows the structure described by
   edits to shared session notes.
 - Only campaign owners can select an existing People entry when creating
   a character.
+- Corrected a garbled separator in character note and backstory search results.
 - Scrolling past the end of a long resource list now continues scrolling the
   main page naturally.
 
