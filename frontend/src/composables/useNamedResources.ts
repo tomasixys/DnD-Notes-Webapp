@@ -1,3 +1,4 @@
+import { announce } from "@/composables/useOperation"
 import { useRecentEntries } from "@/stores/recentEntries"
 import { useConfirmation } from "@/composables/useConfirmation"
 import { computed, ref, shallowRef, watch } from "vue"
@@ -109,6 +110,7 @@ export function useNamedResources<T extends Entry>(options: {
         error.value = result.message
         return
       }
+      announce("Changes saved.")
       entries.value = upsertById(entries.value, result, compareByName)
       closeForm()
       saving.value = false
@@ -133,6 +135,7 @@ export function useNamedResources<T extends Entry>(options: {
         error.value = result.message
         return
       }
+      announce("Entry deleted.")
       recent.forget(options.routeName, current.id)
       entries.value = removeById(entries.value, result.deletedId)
       options.afterDelete?.(current)

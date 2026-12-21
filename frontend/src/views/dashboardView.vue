@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OperationStatus from "@/components/OperationStatus.vue"
+import { announce, useOperation } from "@/composables/useOperation"
 import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
@@ -23,6 +25,7 @@ import { useCampaignStore } from "@/stores/campaignStore";
 import { withExpectedRevision } from "@/utils/concurrency";
 
 import { useAuthStore } from "@/stores/authStore"
+const { progress, run } = useOperation()
 const confirmAction = useConfirmation()
 const router = useRouter()
 const recentEntries = useRecentEntries().read()
@@ -54,6 +57,7 @@ const defaultCampaigndto: CampaignsDto = {
   capabilities: [],
 }
 
+const refreshFailed = ref(false)
 const requestError = ref("")
 const viewMode = ref<ViewModes>(ViewModes.Current)
 const newCampaign = reactive<CampaignsDto>({ ...defaultCampaigndto })
@@ -145,10 +149,11 @@ function buildCampaignFormData(): FormData {
 
 async function fetchCampaigns() {
   requestError.value = ""
+  refreshFailed.value = false
   const response = await GetAPI<CampaignsDto[]>("campaigns")
   if (!active) return
   if (isApiFailure(response) || !Array.isArray(response)) {
-    requestError.value = "Could not refresh campaigns."
+    refreshFailed.value = true
     return
   }
   setCampaigns(response)
@@ -163,10 +168,11 @@ async function createCampaign() {
 
   const campaign = buildCampaignFormData()
 
-  const response = await PostFormDataAPI<CampaignsDto>(
+  const response = await run("Creating campaign…", () => PostFormDataAPI<CampaignsDto>(
     "campaigns",
     campaign,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = "Could not create campaign data. " + response.message
     return
@@ -177,6 +183,7 @@ async function createCampaign() {
     return
   }
 
+  announce("Campaign created.")
   upsertCampaign(created)
   switchCampaign(created.id)
 
@@ -196,15 +203,17 @@ async function updateCampaign(campaignId: number) {
     String(currentCampaign.revision),
   )
 
-  const response = await PutFormDataAPI<CampaignsDto>(
+  const response = await run("Saving campaign…", () => PutFormDataAPI<CampaignsDto>(
     `campaigns/${campaignId}`,
     campaign,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = "Could not update campaign data. " + response.message
     return
   }
   const updatedCampaign = response;
+  announce("Campaign saved.")
   upsertCampaign(updatedCampaign)
   switchCampaign(updatedCampaign.id)
 
@@ -216,30 +225,34 @@ async function deleteCampaign(campaignId: number) {
   const campaign = campaigns.value.find((entry) => entry.id === campaignId)
   if (!campaign || !campaignCan(campaign, "campaign.delete")) return
   if (!await confirmAction("Delete campaign?", "Delete campaign", `Delete campaign “${campaign.name}” and all associated entries? This cannot be undone.`)) return
-  const response = await DeleteAPI<DeleteResponseDto>(
+  const response = await run("Deleting campaign…", () => DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `campaigns/${campaignId}`,
       campaign.revision,
     ),
-  )
+  ))
+  if (!response) return
 
   if (isApiFailure(response)) {
     requestError.value = "Could not delete campaign data. " + response.message
     return
   }
+  announce("Campaign deleted.")
   removeCampaign(response.deletedId)
   await router.replace({ name: "Dashboard", query: { campaign: selectedCampaignId.value ?? undefined } })
 }
 
 async function exportCampaign(campaignId: number) {
   requestError.value = ""
-  const response = await DownloadAPI(
+  const response = await run("Exporting backup…", () => DownloadAPI(
     `campaigns/${campaignId}/backup/export`,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = "Could not export campaign data. " + response.message
     return
   }
+  announce("Backup download started.")
 }
 
 async function importCampaign() {
@@ -255,14 +268,16 @@ async function importCampaign() {
     const formData = new FormData()
     formData.append("backup", file)
 
-    const response = await PostFormDataAPI<CampaignsDto>(
+    const response = await run("Importing backup…", () => PostFormDataAPI<CampaignsDto>(
       "campaigns/backup/import",
       formData,
-    )
+    ))
+    if (!response) return
     if (isApiFailure(response)) {
       requestError.value = "Could not import campaign data. " + response.message
       return
     }
+    announce("Campaign imported.")
     upsertCampaign(response)
     switchCampaign(response.id)
   }
@@ -282,7 +297,7 @@ function onCampaignBannerSelected(event: Event) {
 useDraftGuard(
   () => viewMode.value === ViewModes.Create || viewMode.value === ViewModes.Edit,
   () => newCampaign,
-  { hasFile: () => !!newCampaignImageFile.value || !!newCampaignBannerFile.value },
+  { saving: () => !!progress.value, hasFile: () => !!newCampaignImageFile.value || !!newCampaignBannerFile.value },
 )
 
 useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value === ViewModes.Edit) ? [{
@@ -304,6 +319,11 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
         }}
       </p>
     </header>
+    <OperationStatus :label="progress" />
+    <div v-if="refreshFailed" role="alert">
+      Could not refresh campaigns.
+      <button type="button" @click="fetchCampaigns">Retry</button>
+    </div>
     <p v-if="requestError" role="alert" class="form-error">{{ requestError }}</p>
 
     <article v-if="viewMode === ViewModes.Current" class="dashboard-card">
@@ -407,7 +427,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
     >
       <h3>{{ viewMode === ViewModes.Create ? "Start new campaign" : "Edit campaign" }}</h3>
 
-      <form class="campaign-form" @submit.prevent="submitCampaign">
+      <form :inert="!!progress" class="campaign-form" @submit.prevent="submitCampaign">
         <label>
           Campaign name
           <input
@@ -437,7 +457,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
         </label>
 
         <label>
-          Campaign image URL
+          Campaign image
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
@@ -445,7 +465,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
           />
         </label>
         <label>
-          Campaign banner URL
+          Campaign banner
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
@@ -470,7 +490,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
       </form>
     </article>
 
-    <article v-else-if="viewMode === ViewModes.Selection" class="dashboard-card">
+    <article :inert="!!progress" v-else-if="viewMode === ViewModes.Selection" class="dashboard-card">
       <h3>Campaign list</h3>
 
       <ul v-if="campaigns.length > 0" class="campaign-list">

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted } from "vue"
+import { computed, ref, watch, onBeforeUnmount } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router"
 import { isApiFailure, PostAPI } from "@/apihelpers"
 import { useCampaignStore } from "@/stores/campaignStore"
 import { useSearchStore } from "@/stores/searchStore"
-import type { SearchResponseDto, SearchResultDto, SearchQueryDto} from "@/types/DataTransferObjects"
+import type { SearchResponseDto, SearchResultDto } from "@/types/DataTransferObjects"
 import type { ResourceType } from "@/types/resourceTypes"
 
 const route = useRoute()
@@ -50,65 +50,41 @@ const resourceTypesFromUrl = computed<ResourceType[]>(() => {
   )
 })
 
-async function getSearchResults(query: string, resourceTypes: ResourceType[])
-{
-  if (!query || !selectedCampaignId.value) return
+const loading = ref(false)
+const searchError = ref("")
+let generation = 0
+onBeforeUnmount(() => { generation++ })
 
-  const searchQuery: SearchQueryDto = {
-    query: query,
-    resourceTypes: resourceTypes,
-  }
+async function getSearchResults() {
+  const request = ++generation
+  const campaignId = selectedCampaignId.value
+  const query = queryFromUrl.value
+  const resourceTypes = resourceTypesFromUrl.value
+  searchError.value = ""
+  loading.value = false
+  searchResults.value = []
+  if (!query || !campaignId) return
 
-  console.log("Performing search with query:", searchQuery)
-
-  const cachedResponse = getCachedSearch(selectedCampaignId.value, searchQuery.query, searchQuery.resourceTypes)
-  if (cachedResponse) {
-    console.log("Using cached search results.")
-    searchResults.value = cachedResponse.results
+  const cached = getCachedSearch(campaignId, query, resourceTypes)
+  if (cached) {
+    searchResults.value = cached.results
     return
   }
 
+  loading.value = true
   const response = await PostAPI<SearchResponseDto>(
-    `campaigns/${selectedCampaignId.value}/search`,
-    searchQuery,
+    `campaigns/${campaignId}/search`,
+    { query, resourceTypes },
   )
-  if (isApiFailure(response)) {
-    console.error("Search API request failed:", response.error)
+  if (request !== generation || campaignId !== selectedCampaignId.value) return
+  loading.value = false
+  if (isApiFailure(response) || !Array.isArray(response?.results)) {
+    searchError.value = "Search could not load results. Try again."
     return
   }
-  const responseDto = response
 
-  console.log("Search API response:", responseDto)
-
-  if (responseDto.query !== searchQuery.query) {
-    console.warn("Search response query does not match request query.")
-  }
-  if (responseDto.totalCount === 0) {
-    console.warn("Search response returned no results.")
-  }
-
-  const matchedResults = responseDto.results
-    .sort(
-      (first, second) =>
-        second.relevance - first.relevance,
-    )
-
-    console.log("Matched results after filtering and sorting:", matchedResults)
-
-    cacheSearch(
-      selectedCampaignId.value,
-      searchQuery.query,
-      searchQuery.resourceTypes,
-      {
-        query: searchQuery.query,
-        searchedResourceTypes: searchQuery.resourceTypes,
-        totalCount: matchedResults.length,
-        results: matchedResults,
-      }
-    )
-    searchResults.value = matchedResults
-
-    console.log("Search results updated:", searchResults.value)
+  searchResults.value = [...response.results].sort((a, b) => b.relevance - a.relevance)
+  cacheSearch(campaignId, query, resourceTypes, { ...response, results: searchResults.value })
 }
 
 const groupedResults = computed(() => {
@@ -184,10 +160,7 @@ watch(
     searchInput.value = queryFromUrl.value
     selectedResourceTypes.value = [...resourceTypesFromUrl.value]
 
-    void getSearchResults(
-      queryFromUrl.value,
-      resourceTypesFromUrl.value,
-    )
+    void getSearchResults()
   },
   { immediate: true },
 )
@@ -262,7 +235,12 @@ watch(
           </div>
         </form>
 
-        <p class="search-result-count">
+        <p v-if="loading" role="status">Searching…</p>
+        <div v-else-if="searchError" role="alert">
+          {{ searchError }}
+          <button type="button" @click="getSearchResults">Retry</button>
+        </div>
+        <p v-else-if="queryFromUrl" class="search-result-count" role="status">
           {{ totalResultCount }}
           {{
             totalResultCount === 1
@@ -311,7 +289,7 @@ watch(
           </section>
         </div>
 
-        <p v-else class="empty-text">
+        <p v-else-if="queryFromUrl && !loading && !searchError" class="empty-text">
           No matching entries were found.
         </p>
       </template>

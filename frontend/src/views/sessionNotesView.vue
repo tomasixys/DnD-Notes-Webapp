@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { announce } from "@/composables/useOperation"
 import { useConfirmation } from "@/composables/useConfirmation"
 import { ref, watch } from "vue"
 
@@ -58,6 +59,7 @@ async function saveSession() {
       current.error = "The session could not be saved."
       return
     }
+    announce("Session saved.")
     draft.value = null
     upsertSession(response)
     if (!target) {
@@ -91,6 +93,7 @@ async function deleteSession() {
       return
     }
     const stillSelected = selectedSession.value?.id === response.deletedId
+    announce("Session deleted.")
     removeSession(response.deletedId)
     adjustCampaignSessionCount(campaignId, -1)
     if (stillSelected) await replaceWithFirstSession()

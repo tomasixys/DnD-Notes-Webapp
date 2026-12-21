@@ -20,6 +20,8 @@ and this changelog follows the structure described by
 
 ### Changed
 
+- Saves and transfers show activity and completion messages. Failed searches
+  offer a retry, and the browser console no longer logs queries or results.
 - Character profiles explain campaign sharing before you write. Notes and
   backstory show the audience first and label private, restricted and campaign entries.
 - The dashboard opens the latest session by play date, links to your character

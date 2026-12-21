@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OperationStatus from "@/components/OperationStatus.vue"
+import { announce, useOperation } from "@/composables/useOperation"
 import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
@@ -32,6 +34,7 @@ import {
 } from "@/utils/resourceCollections"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const { progress, run } = useOperation()
 const confirmAction = useConfirmation()
 const props = defineProps<{
   kind: "notes" | "backstory"
@@ -267,14 +270,16 @@ async function fetchEntries() {
 
 async function createEntry() {
   if (!form.title.trim() || !character.value) return
-  const response = await PostAPI<CharacterNoteDto>(
+  const response = await run("Saving entry…", () => PostAPI<CharacterNoteDto>(
     notesEndpoint(),
     notePayload(),
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = `The ${singularTitle.value} could not be created.`
     return
   }
+  announce("Entry saved.")
   const created = response
   entries.value = upsertById(
     entries.value,
@@ -288,17 +293,20 @@ async function createEntry() {
 
 async function updateEntry() {
   if (!form.title.trim() || !selectedEntry.value) return
-  const response = await PutAPI<CharacterNoteDto>(
+  const current = selectedEntry.value
+  const response = await run("Saving changes…", () => PutAPI<CharacterNoteDto>(
     withExpectedRevision(
-      `${notesEndpoint()}/${selectedEntry.value.id}`,
-      selectedEntry.value.revision,
+      `${notesEndpoint()}/${current.id}`,
+      current.revision,
     ),
     notePayload(),
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = `The ${singularTitle.value} could not be updated.`
     return
   }
+  announce("Entry saved.")
   const updated = response
   entries.value = upsertById(
     entries.value,
@@ -311,18 +319,20 @@ async function updateEntry() {
 
 async function deleteEntry() {
   if (!selectedEntry.value) return
-  const deletedId = selectedEntry.value.id
+  const { id: deletedId, revision } = selectedEntry.value
   if (!await confirmAction("Delete entry?", "Delete entry", `Delete ${singularTitle.value} “${selectedEntry.value.title}”?`)) return
-  const response = await DeleteAPI<DeleteResponseDto>(
+  const response = await run("Deleting entry…", () => DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `${notesEndpoint()}/${deletedId}`,
-      selectedEntry.value.revision,
+      revision,
     ),
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = `The ${singularTitle.value} could not be deleted.`
     return
   }
+  announce("Entry deleted.")
   entries.value = removeById(entries.value, response.deletedId)
   const firstEntry = entries.value[0]
   await router.replace({
@@ -356,6 +366,7 @@ watch(noteIdFromRoute, () => {
 useDraftGuard(
   () => mode.value !== "details",
   () => form,
+  { saving: () => !!progress.value },
 )
 
 useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [{
@@ -381,6 +392,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         Add {{ singularTitle }}
       </button>
     </header>
+    <OperationStatus :label="progress" />
 
     <article v-if="loading" class="resource-detail-panel">
       <p class="empty-text">Loading character…</p>
@@ -454,6 +466,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
           </header>
 
           <form
+            :inert="!!progress"
             class="resource-form"
             @submit.prevent="mode === 'create' ? createEntry() : updateEntry()"
           >

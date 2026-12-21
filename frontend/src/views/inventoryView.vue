@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { announce } from "@/composables/useOperation"
 import { useRecentEntries } from "@/stores/recentEntries"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, onBeforeMount, nextTick, ref } from "vue"
@@ -125,6 +126,7 @@ async function writeInventory(
       formError.value = response.message
       return
     }
+    announce("Inventory updated.")
     inventory.value = response
     closeEditor()
     await nextTick()

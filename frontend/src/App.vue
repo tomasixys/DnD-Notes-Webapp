@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { feedback } from "@/composables/useOperation"
 import ConfirmationPopup from "@/components/ConfirmationPopup.vue"
 import { answerConfirmation, pendingConfirmation } from "@/composables/useConfirmation"
 import { computed, watch } from "vue"
@@ -25,6 +26,7 @@ const isAccountPage = computed(() => route.meta.accountPage === true)
 
   <div v-else id="app-shell">
     <AppHeader />
+    <div class="feedback" role="status" aria-atomic="true">{{ feedback }}</div>
     <ConfirmationPopup
       v-if="pendingConfirmation"
       :title="pendingConfirmation.title"
@@ -42,8 +44,25 @@ const isAccountPage = computed(() => route.meta.accountPage === true)
 
     <div id="main">
       <main id="app-content">
-        <RouterView :key="`${selectedCampaignId}-${concurrency.viewRevision.value}`" />
+        <RouterView :key="`${isAccountPage ? 'account' : selectedCampaignId}-${concurrency.viewRevision.value}`" />
       </main>
     </div>
   </div>
 </template>
+
+<style scoped>
+.feedback:not(:empty) {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  max-width: calc(100% - 2rem);
+  z-index: 9;
+  padding: 0.8rem 1rem;
+  color: var(--color-text);
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-accent);
+  border-radius: 0.6rem;
+  box-shadow: var(--shadow-soft);
+  pointer-events: none;
+}
+</style>

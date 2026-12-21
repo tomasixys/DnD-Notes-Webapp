@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OperationStatus from "@/components/OperationStatus.vue"
+import { announce, useOperation } from "@/composables/useOperation"
 import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
@@ -29,6 +31,7 @@ import type {
 } from "@/types/DataTransferObjects"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const { progress, run } = useOperation()
 const confirmAction = useConfirmation()
 const router = useRouter()
 const {
@@ -39,6 +42,7 @@ const {
   character,
   loading,
   errorMessage,
+  loadCharacter,
   setCharacter,
 } = useCharacterContext()
 
@@ -180,13 +184,14 @@ async function uploadPortrait(
   }
   const data = new FormData()
   data.append("image", portraitFile.value)
-  const response = await PutFormDataAPI<CharacterDto>(
+  const response = await run("Uploading portrait…", () => PutFormDataAPI<CharacterDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/characters/${currentCharacter.person.id}/image`,
       currentCharacter.revision,
     ),
     data,
-  )
+  ))
+  if (!response) return null
   if (isApiFailure(response)) {
     formError.value = "The character was saved, but the portrait upload failed."
     return null
@@ -210,18 +215,21 @@ async function createCharacter() {
     appearance: form.appearance.trim(),
     makeActive: true,
   }
-  const response = await PostAPI<CharacterDto>(
+  const response = await run("Creating character…", () => PostAPI<CharacterDto>(
     `campaigns/${selectedCampaignId.value}/characters`,
     payload,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     formError.value = "The character could not be created."
     return
   }
 
+  formError.value = ""
   let savedCharacter = response
   const uploadedCharacter = await uploadPortrait(savedCharacter)
   if (uploadedCharacter) savedCharacter = uploadedCharacter
+  if (!formError.value) announce("Character saved.")
   setCharacter(savedCharacter)
   setCampaignActiveCharacter(
     selectedCampaignId.value,
@@ -243,24 +251,28 @@ async function updateCharacter() {
     shortBio: form.shortBio.trim(),
     appearance: form.appearance.trim(),
   }
-  const response = await PutAPI<CharacterDto>(
+  const current = character.value
+  const response = await run("Saving character…", () => PutAPI<CharacterDto>(
     withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}`,
-      character.value.revision,
+      `campaigns/${selectedCampaignId.value}/characters/${current.person.id}`,
+      current.revision,
       {
-        expected_person_revision: character.value.person.revision,
+        expected_person_revision: current.person.revision,
       },
     ),
     payload,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     formError.value = "The character could not be updated."
     return
   }
 
+  formError.value = ""
   let savedCharacter = response
   const uploadedCharacter = await uploadPortrait(savedCharacter)
   if (uploadedCharacter) savedCharacter = uploadedCharacter
+  if (!formError.value) announce("Character saved.")
   setCharacter(savedCharacter)
   if (savedCharacter.isActive) {
     setCampaignActiveCharacter(selectedCampaignId.value, savedCharacter.person.id, savedCharacter.person.name)
@@ -275,7 +287,11 @@ async function activateCharacter() {
     `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}/activate`,
     {},
   )
-  if (!isApiFailure(response)) {
+  if (isApiFailure(response)) {
+    formError.value = response.message
+  } else {
+    formError.value = ""
+    announce("Active character changed.")
     setCharacter(response)
     setCampaignActiveCharacter(
       selectedCampaignId.value,
@@ -295,7 +311,11 @@ async function removePortrait() {
     ),
   )
   if (isApiFailure(response)) formError.value = response.message
-  else setCharacter(response)
+  else {
+    formError.value = ""
+    setCharacter(response)
+    announce("Portrait removed.")
+  }
 }
 
 async function deleteProfile() {
@@ -307,7 +327,11 @@ async function deleteProfile() {
       character.value.revision,
     ),
   )
-  if (isApiFailure(response)) return
+  if (isApiFailure(response)) {
+    formError.value = response.message
+    return
+  }
+  announce("Character profile deleted.")
   setCharacter(response.activeCharacter)
   setCampaignActiveCharacter(
     selectedCampaignId.value,
@@ -325,7 +349,7 @@ onBeforeUnmount(resetPortraitPreview)
 useDraftGuard(
   () => mode.value !== "details",
   () => [form, sourcePersonId.value],
-  { hasFile: () => !!portraitFile.value },
+  { saving: () => !!progress.value, hasFile: () => !!portraitFile.value },
 )
 
 useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
@@ -350,6 +374,8 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         New character
       </button>
     </header>
+    <OperationStatus :label="progress" />
+    <p v-if="formError && mode === 'details'" role="alert" class="form-error">{{ formError }}</p>
 
     <article v-if="loading" class="resource-detail-panel">
       <p class="empty-text">Loading character…</p>
@@ -374,6 +400,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         For private details, use Notes or Backstory and choose Only me before saving.
       </p>
       <form
+        :inert="!!progress"
         class="resource-form character-form"
         @submit.prevent="mode === 'create' ? createCharacter() : updateCharacter()"
       >
@@ -558,7 +585,10 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
     </article>
 
     <article v-else class="resource-detail-panel character-empty-state">
-      <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
+      <div v-if="errorMessage" role="alert">
+        <p class="form-error">{{ errorMessage }}</p>
+        <button type="button" @click="loadCharacter">Retry</button>
+      </div>
       <template v-else>
         <p class="resource-detail-kicker">No active character</p>
         <h3>Create your campaign character</h3>
