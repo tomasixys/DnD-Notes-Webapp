@@ -170,7 +170,7 @@ class DatabaseConfigurationTests(unittest.TestCase):
         finally:
             engine.dispose()
 
-    def test_portable_migration_removes_legacy_session_number(self):
+    def test_removing_session_number_preserves_rolls_and_ownership(self):
         with tempfile.TemporaryDirectory() as directory:
             database_path = Path(directory) / "portable.db"
             settings = ApplicationSettings.model_validate(
@@ -241,12 +241,16 @@ class DatabaseConfigurationTests(unittest.TestCase):
                         text(
                             "CREATE TABLE rollentry ("
                             "id INTEGER PRIMARY KEY, "
-                            "session_id INTEGER NOT NULL, "
+                            "session_id INTEGER NOT NULL REFERENCES "
+                            "sessionnote(id) ON DELETE CASCADE, "
                             "roll INTEGER NOT NULL)"
                         )
                     )
                     connection.execute(
-                        text("INSERT INTO rollentry VALUES (8, 7, 18)")
+                        text(
+                            "INSERT INTO rollentry VALUES "
+                            "(8, 7, 18), (9, 7, 1), (10, 7, 20)"
+                        )
                     )
                     connection.execute(
                         text(
@@ -262,8 +266,12 @@ class DatabaseConfigurationTests(unittest.TestCase):
                     )
 
                 run_database_migrations(engine)
+                run_database_migrations(engine)
 
                 with engine.connect() as connection:
+                    self.assertEqual(
+                        [], connection.execute(text("PRAGMA foreign_key_check")).all()
+                    )
                     columns = {
                         row[1]
                         for row in connection.execute(
@@ -276,12 +284,12 @@ class DatabaseConfigurationTests(unittest.TestCase):
                             "FROM sessionnote"
                         )
                     ).one()
-                    roll = connection.execute(
+                    rolls = connection.execute(
                         text(
                             "SELECT id, session_id, user_id, roll "
-                            "FROM rollentry"
+                            "FROM rollentry ORDER BY id"
                         )
-                    ).one()
+                    ).all()
                     revision = connection.execute(
                         text("SELECT version_num FROM alembic_version")
                     ).scalar_one()
@@ -291,7 +299,10 @@ class DatabaseConfigurationTests(unittest.TestCase):
                     (7, "2026-01-05", "Arrival", "Notes"),
                     episode,
                 )
-                self.assertEqual((8, 7, 3, 18), roll)
+                self.assertEqual(
+                    [(8, 7, 3, 18), (9, 7, 3, 1), (10, 7, 3, 20)],
+                    rolls,
+                )
                 self.assertEqual(PORTABLE_HEAD_REVISION, revision)
             finally:
                 engine.dispose()

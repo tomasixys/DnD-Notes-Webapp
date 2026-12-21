@@ -38,32 +38,27 @@ def upgrade() -> None:
     if "session_number" not in _sessionnote_columns():
         return
 
-    with op.batch_alter_table("sessionnote") as batch_op:
-        if "ix_sessionnote_session_number" in _sessionnote_indexes():
-            batch_op.drop_index("ix_sessionnote_session_number")
-        batch_op.drop_column("session_number")
+    # SQLite batch mode drops the original parent table, cascading into
+    # rollentry. Use native DROP COLUMN as in the legacy SQLite v5 upgrade.
+    if "ix_sessionnote_session_number" in _sessionnote_indexes():
+        op.drop_index("ix_sessionnote_session_number", table_name="sessionnote")
+    op.drop_column("sessionnote", "session_number")
 
 
 def downgrade() -> None:
     if not _sessionnote_columns() or "session_number" in _sessionnote_columns():
         return
 
-    with op.batch_alter_table("sessionnote") as batch_op:
-        batch_op.add_column(
-            sa.Column("session_number", sa.Integer(), nullable=True)
-        )
-    op.execute(
-        "UPDATE sessionnote SET session_number = id "
-        "WHERE session_number IS NULL"
+    # SQLite needs a default to add a non-null column without a rebuild.
+    op.add_column(
+        "sessionnote",
+        sa.Column("session_number", sa.Integer(), nullable=False, server_default="0"),
     )
-    with op.batch_alter_table("sessionnote") as batch_op:
-        batch_op.alter_column(
-            "session_number",
-            existing_type=sa.Integer(),
-            nullable=False,
-        )
-        batch_op.create_index(
-            "ix_sessionnote_session_number",
-            ["session_number"],
-            unique=False,
-        )
+    op.execute("UPDATE sessionnote SET session_number = id")
+    if op.get_bind().dialect.name != "sqlite":
+        op.alter_column("sessionnote", "session_number", server_default=None)
+    op.create_index(
+        "ix_sessionnote_session_number",
+        "sessionnote",
+        ["session_number"],
+    )
