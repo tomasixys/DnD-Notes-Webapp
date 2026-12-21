@@ -33,6 +33,8 @@ and this changelog follows the structure described by
 
 ### Fixed
 
+- Inventory warns before leaving unsaved item or purse changes and rejects
+  invalid coin amounts before updating balances.
 - Reduced database queries when loading people, places, factions, sessions
   and campaign search results.
 - File uploads and backup downloads now have a longer timeout. Interrupted
