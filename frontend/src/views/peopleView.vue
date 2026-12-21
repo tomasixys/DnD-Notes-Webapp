@@ -1,68 +1,15 @@
 <script setup lang="ts">
-import { useResourceEditor } from "@/composables/useResourceEditor"
-import { reactive, ref, onBeforeMount } from "vue"
-import { RouterLink } from "vue-router"
-import {
-  DeleteAPI,
-  GetAPI,
-  isApiFailure,
-  PostAPI,
-  PutAPI,
-} from "@/apihelpers";
-import { useCampaignStore } from "@/stores/campaignStore";
-import { ViewModes } from "@/types/viewTypes"
-import type {
-  DeleteResponseDto,
-  PersonDataDto,
-  PersonDto,
-} from "@/types/DataTransferObjects"
-import { useRouteEntrySelection } from "@/composables/useRouteEntrySelection"
-import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
-import {
-  compareByName,
-  removeById,
-  upsertById,
-} from "@/utils/resourceCollections"
+import { reactive } from "vue"
 import ResourceTag from "@/components/ResourceTag.vue"
-import { withExpectedRevision } from "@/utils/concurrency"
+import { useNamedResources } from "@/composables/useNamedResources"
+import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
+import type { PersonDto, PersonDataDto } from "@/types/DataTransferObjects"
+import { ViewModes } from "@/types/viewTypes"
+import { RouterLink } from "vue-router"
+import { useCampaignStore } from "@/stores/campaignStore"
 
-const viewMode = ref<ViewModes>(ViewModes.Details)
-const people = ref<PersonDto[]>([])
-const {
-  canWriteSharedResources,
-  canWriteCharacterFor,
-} = useCampaignAuthorization()
-
-const {
-  entryIdFromUrl,
-  selectedEntry,
-  openEntry,
-  ensureDefaultEntry,
-  replaceWithFirstEntry,
-} = useRouteEntrySelection({
-  entries: people,
-  routeName: "People",
-  onRouteEntryChange: () => {
-    viewMode.value = ViewModes.Details
-  },
-})
-
-const {
-  campaigns,
-  selectedCampaignId,
-  selectedCampaign,
-  hasSelectedCampaign,
-  setCampaigns,
-  setCampaignActiveCharacter,
-  selectCampaign,
-  clearSelectedCampaign,
-} = useCampaignStore()
-
-onBeforeMount(async () => {
-  await fetchPeople()
-  await ensureDefaultEntry()
-})
-
+const { setCampaignActiveCharacter } = useCampaignStore()
+const { canWriteSharedResources, canWriteCharacterFor } = useCampaignAuthorization()
 
 const personForm = reactive({
   name: "",
@@ -71,6 +18,29 @@ const personForm = reactive({
   location: "",
   description: "",
   tags: "",
+})
+
+const {
+  entries: people, selectedEntry, entryIdFromUrl, viewMode, openEntry,
+  load, loading, loadFailed, error, saving, save, remove, canDiscard,
+} = useNamedResources<PersonDto>({
+  routeName: "People",
+  resourceType: "person",
+  form: personForm,
+  payload: (): PersonDataDto => ({
+    name: personForm.name.trim(),
+    role: personForm.role.trim(),
+    faction: personForm.faction.trim(),
+    location: personForm.location.trim(),
+    description: personForm.description.trim(),
+    tags: parseTags(personForm.tags),
+  }),
+  deletionWarning: person => person.characterProfileAvailable
+    ? `Delete “${person.name}” and the linked character profile, portrait, notes and backstory?`
+    : `Delete “${person.name}”?`,
+  afterDelete: person => {
+    if (person.isActiveCharacter) setCampaignActiveCharacter(person.campaignId, null)
+  },
 })
 
 function resetPersonForm() {
@@ -83,6 +53,7 @@ function resetPersonForm() {
 }
 
 function showAddPersonForm() {
+  if (saving.value || viewMode.value === ViewModes.Create || !canDiscard()) return
   resetPersonForm()
   viewMode.value = ViewModes.Create
 }
@@ -114,126 +85,6 @@ function parseTags(tags: string) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 }
-
-async function fetchPeople() {
-  if (!selectedCampaignId.value) {
-    console.error("No campaign selected. Cannot fetch people.")
-    return
-  }
-
-  const response = await GetAPI<PersonDto[]>(
-    `campaigns/${selectedCampaignId.value}/people`,
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to fetch people:", response.error)
-    return
-  }
-  if (!Array.isArray(response)) {
-    console.error("Failed to fetch people: Response is not an array")
-    return
-  }
-  people.value = response
-}
-
-async function createPerson() {
-  const name = personForm.name.trim()
-  if (!name || !selectedCampaignId.value) return
-
-
-  const person: PersonDataDto = {
-    name: name,
-    role: personForm.role.trim(),
-    faction: personForm.faction.trim(),
-    location: personForm.location.trim(),
-    description: personForm.description.trim(),
-    tags: parseTags(personForm.tags),
-  }
-
-  const response = await PostAPI<PersonDto>(
-    `campaigns/${selectedCampaignId.value}/people`,
-    person,
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to create person:", response.error)
-    return
-  }
-  const createdPerson = response
-  people.value = upsertById(
-    people.value,
-    createdPerson,
-    compareByName,
-  )
-  resetPersonForm()
-  await openEntry(createdPerson.id)
-}
-
-async function updatePerson() {
-  if (!selectedEntry.value || !selectedCampaignId.value) return
-
-  const personId = selectedEntry.value.id
-  const name = personForm.name.trim()
-  if (!name) return
-
-  const person: PersonDataDto = {
-    name: name,
-    role: personForm.role.trim(),
-    faction: personForm.faction.trim(),
-    location: personForm.location.trim(),
-    description: personForm.description.trim(),
-    tags: parseTags(personForm.tags),
-  }
-
-  const response = await PutAPI<PersonDto>(
-    withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/people/${personId}`,
-      selectedEntry.value.revision,
-    ),
-    person,
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to update person:", response.error)
-    return
-  }
-  const updatedPerson = response
-  people.value = upsertById(
-    people.value,
-    updatedPerson,
-    compareByName,
-  )
-  resetPersonForm()
-  await openEntry(personId)
-}
-
-async function deletePerson() {
-  if (!selectedEntry.value || !selectedCampaignId.value) return
-  const campaignId = selectedCampaignId.value
-  const deletedPersonWasActive = selectedEntry.value.isActiveCharacter
-
-  if (!window.confirm(`Delete “${selectedEntry.value.name}”?${selectedEntry.value.characterProfileAvailable ? " This also deletes the character profile, portrait, notes and backstory." : ""}`)) return
-  const response = await DeleteAPI<DeleteResponseDto>(
-    withExpectedRevision(
-      `campaigns/${campaignId}/people/${selectedEntry.value.id}`,
-      selectedEntry.value.revision,
-    ),
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to delete person:", response.error)
-    return
-  }
-  people.value = removeById(people.value, response.deletedId)
-  if (deletedPersonWasActive) {
-    setCampaignActiveCharacter(campaignId, null)
-  }
-  await replaceWithFirstEntry()
-}
-
-
-useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewModes.Edit || viewMode.value === ViewModes.Create) ? [{
-  campaignId: selectedCampaignId.value,
-  resourceType: "person",
-  resourceId: viewMode.value === ViewModes.Edit ? selectedEntry.value?.id ?? null : null,
-  revision: selectedEntry.value?.revision,
-}] : [])
 </script>
 
 <template>
@@ -247,13 +98,20 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
       <button
         v-if="canWriteSharedResources"
         type="button"
+        :disabled="loading || loadFailed || saving || viewMode === ViewModes.Create"
         @click="showAddPersonForm"
       >
         Add person
       </button>
     </header>
 
-    <div class="resource-layout">
+    <p v-if="error" role="alert" class="form-error">{{ error }}</p>
+    <p v-if="loading" role="status">Loading people…</p>
+    <div v-else-if="loadFailed" role="alert">
+      Could not load people.
+      <button type="button" @click="load">Retry</button>
+    </div>
+    <div v-else class="resource-layout" :inert="saving">
       <aside class="resource-list-panel">
         <div class="resource-list-header">
           <h3>People list</h3>
@@ -321,7 +179,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
 
           <form
             class="resource-form"
-            @submit.prevent="viewMode === ViewModes.Create ? createPerson() : updatePerson()"
+            @submit.prevent="save"
           >
             <label>
               Name
@@ -438,7 +296,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
                 "
                 type="button"
                 class="danger"
-                @click="deletePerson()"
+                @click="remove"
               >
                 Delete
               </button>
@@ -485,6 +343,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
           </div>
         </template>
 
+        <p v-else-if="entryIdFromUrl" role="alert">This person is unavailable in this campaign.</p>
         <template v-else>
           <p class="empty-text">
             Select a person from the list or add a new one.

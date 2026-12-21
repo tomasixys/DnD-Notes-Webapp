@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, reactive, ref, watch } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router"
@@ -319,6 +320,11 @@ watch(noteIdFromRoute, () => {
   mode.value = "details"
 })
 
+useDraftGuard(
+  () => mode.value !== "details",
+  () => form,
+)
+
 useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [{
   campaignId: selectedCampaignId.value,
   resourceType: props.kind === "notes" ? "character_note" : "backstory_note",
@@ -335,7 +341,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         <p>{{ sectionDescription }}</p>
       </div>
       <button
-        v-if="character && canWriteCharacter"
+        v-if="character && canWriteCharacter && mode === 'details' && !entriesLoading"
         type="button"
         @click="showCreateForm"
       >

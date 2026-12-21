@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, onBeforeUnmount, reactive, ref } from "vue"
 import { useRouter } from "vue-router"
@@ -115,7 +116,9 @@ async function fetchPeople() {
   const response = await GetAPI<PersonDto[]>(
     `campaigns/${selectedCampaignId.value}/people`,
   )
-  if (!isApiFailure(response) && Array.isArray(response)) {
+  if (isApiFailure(response)) {
+    formError.value = "Could not load existing people."
+  } else if (Array.isArray(response)) {
     people.value = response
   }
 }
@@ -289,7 +292,8 @@ async function removePortrait() {
       character.value.revision,
     ),
   )
-  if (!isApiFailure(response)) setCharacter(response)
+  if (isApiFailure(response)) formError.value = response.message
+  else setCharacter(response)
 }
 
 async function deleteProfile() {
@@ -315,6 +319,12 @@ async function deleteProfile() {
 }
 
 onBeforeUnmount(resetPortraitPreview)
+
+useDraftGuard(
+  () => mode.value !== "details",
+  () => [form, sourcePersonId.value],
+  { hasFile: () => !!portraitFile.value },
+)
 
 useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
   { campaignId: selectedCampaignId.value, resourceType: "character", resourceId: mode.value === "edit" ? character.value?.person.id ?? null : null, revision: character.value?.revision },

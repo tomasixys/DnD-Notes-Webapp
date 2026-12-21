@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { reactive, computed, ref, onBeforeMount } from "vue"
 import type {
@@ -53,6 +54,7 @@ const defaultCampaigndto: CampaignsDto = {
   capabilities: [],
 }
 
+const requestError = ref("")
 const viewMode = ref<ViewModes>(ViewModes.Current)
 const newCampaign = reactive<CampaignsDto>({ ...defaultCampaigndto })
 const editingCampaignId = ref<number | null>(null)
@@ -117,12 +119,13 @@ function switchCampaign(campaignId: number) {
 
 
 async function submitCampaign() {
+  requestError.value = ""
   if (viewMode.value === ViewModes.Create) {
     await createCampaign()
     return
   } else if (viewMode.value === ViewModes.Edit) {
     if (editingCampaignId.value === null) {
-      console.error("Cannot update campaign: no campaign is being edited")
+      requestError.value = "Cannot update campaign: no campaign is being edited"
       return
     }
     await updateCampaign(editingCampaignId.value)
@@ -147,15 +150,15 @@ function buildCampaignFormData(): FormData {
 }
 
 async function fetchCampaigns() {
+  requestError.value = ""
     const response = await GetAPI<CampaignsDto[]>("campaigns")
 
     if (isApiFailure(response)) {
-        console.error("Failed to fetch campaigns:", response.error)
+        requestError.value = "Could not fetch campaign data. " + response.message
         return
     }
-    console.log("Fetched campaigns:", response)
     if (!Array.isArray(response)) {
-        console.error("Failed to fetch campaigns: Response is not an array")
+        requestError.value = "Failed to fetch campaigns: Response is not an array"
         return
     }
     setCampaigns(response)
@@ -172,12 +175,12 @@ async function createCampaign() {
     campaign,
   )
   if (isApiFailure(response)) {
-    console.error("Failed to create campaign:", response.error)
+    requestError.value = "Could not create campaign data. " + response.message
     return
   }
   const created = response;
   if (created.id === 0) {
-    console.error("Failed to create campaign: Invalid campaign ID returned")
+    requestError.value = "Failed to create campaign: Invalid campaign ID returned"
     return
   }
 
@@ -205,7 +208,7 @@ async function updateCampaign(campaignId: number) {
     campaign,
   )
   if (isApiFailure(response)) {
-    console.error("Failed to update campaign:", response.error)
+    requestError.value = "Could not update campaign data. " + response.message
     return
   }
   const updatedCampaign = response;
@@ -216,6 +219,7 @@ async function updateCampaign(campaignId: number) {
 }
 
 async function deleteCampaign(campaignId: number) {
+  requestError.value = ""
   const campaign = campaigns.value.find((entry) => entry.id === campaignId)
   if (!campaign) return
   const response = await DeleteAPI<DeleteResponseDto>(
@@ -226,23 +230,25 @@ async function deleteCampaign(campaignId: number) {
   )
 
   if (isApiFailure(response)) {
-    console.error("Failed to delete campaign:", response.error)
+    requestError.value = "Could not delete campaign data. " + response.message
     return
   }
   removeCampaign(response.deletedId)
 }
 
 async function exportCampaign(campaignId: number) {
+  requestError.value = ""
   const response = await DownloadAPI(
     `campaigns/${campaignId}/backup/export`,
   )
   if (isApiFailure(response)) {
-    console.error("Failed to export campaign:", response.error)
+    requestError.value = "Could not export campaign data. " + response.message
     return
   }
 }
 
 async function importCampaign() {
+  requestError.value = ""
   const input = document.createElement("input")
   input.type = "file"
   input.accept = ".backup"
@@ -259,10 +265,9 @@ async function importCampaign() {
       formData,
     )
     if (isApiFailure(response)) {
-      console.error("Failed to import campaign:", response.error)
+      requestError.value = "Could not import campaign data. " + response.message
       return
     }
-    console.log("Imported campaign:", response)
     upsertCampaign(response)
     switchCampaign(response.id)
   }
@@ -296,6 +301,12 @@ const campaignBannerPreviewUrl = computed(() => {
 })
 
 
+useDraftGuard(
+  () => viewMode.value === ViewModes.Create || viewMode.value === ViewModes.Edit,
+  () => newCampaign,
+  { hasFile: () => !!newCampaignImageFile.value || !!newCampaignBannerFile.value },
+)
+
 useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value === ViewModes.Edit) ? [{
   campaignId: editingCampaignId.value ?? selectedCampaignId.value ?? 0,
   resourceType: "campaign",
@@ -315,6 +326,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
         }}
       </p>
     </header>
+    <p v-if="requestError" role="alert" class="form-error">{{ requestError }}</p>
 
     <article v-if="viewMode === ViewModes.Current" class="dashboard-card">
       <template v-if="selectedCampaign">

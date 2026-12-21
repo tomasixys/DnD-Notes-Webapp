@@ -33,6 +33,8 @@ and this changelog follows the structure described by
 
 ### Fixed
 
+- People, locations and factions now report failed requests and support retrying loads.
+- Unsaved campaign, character and world edits prompt before navigation.
 - Added confirmation before deleting people, locations, factions, character
   notes and portraits, or removing members and transferring ownership.
 - Deleted accounts no longer appear in the administration user list.
