@@ -19,6 +19,9 @@ export function useCampaignAuthorization(
       )
     },
   )
+  const canLinkExistingPerson = computed(
+    () => canCreateCharacter.value && hasCapability("character.assign"),
+  )
   const canManageMemberships = computed(
     () => hasCapability("membership.manage"),
   )
@@ -42,6 +45,7 @@ export function useCampaignAuthorization(
   return {
     canWriteSharedResources,
     canCreateCharacter,
+    canLinkExistingPerson,
     canManageMemberships,
     canWriteCharacter,
     canWriteCharacterFor,

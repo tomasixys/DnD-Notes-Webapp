@@ -98,8 +98,8 @@ logic.
 
 ### Dependencies and campaign context
 
-`app/dependencies/campaigns.py` resolves campaign path parameters and returns a
-consistent not-found response.
+`app/authorization/dependencies.py` resolves the authenticated user's
+campaign membership and checks the capability required by each route.
 
 Campaign-scoped services receive one request-scoped `CampaignContext` containing
 the database session and verified campaign. Service methods therefore do not

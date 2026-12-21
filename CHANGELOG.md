@@ -40,6 +40,8 @@ and this changelog follows the structure described by
   changes. Failed session loads no longer appear as empty campaigns.
 - Recording rolls no longer conflicts with another player's rolls or with
   edits to shared session notes.
+- Only campaign owners can select an existing People entry when creating
+  a character.
 - Scrolling past the end of a long resource list now continues scrolling the
   main page naturally.
 

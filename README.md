@@ -14,7 +14,8 @@ PostgreSQL and an explicitly configured protected filesystem directory.
 - Create, select, edit, back up, restore, and delete campaigns.
 - Record session notes and session-specific dice rolls and statistics.
 - Track people, locations, factions, and typed relationships between them.
-- Create private character profiles with portraits, notes, and backstory.
+- Create campaign-visible character profiles with portraits and control who
+  can read individual notes and backstory entries.
 - Manage a party inventory with item quantities, categories, rarity, values,
   and a multi-denomination purse.
 - Add free-form and typed reference tags that link related entries.
