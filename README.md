@@ -91,20 +91,25 @@ setup, development, verification, and packaging tasks.
 
 ## Verification
 
-Run the frontend type-check:
+From the repository root, run the frontend checks. The browser suite starts
+Vite on the loopback interface and intercepts API requests with test data.
 
 ```powershell
 cd frontend
+npm test
 npm run type-check
+npx playwright install --only-shell chromium
+npm run test:browser
+npm run build
+cd ..
 ```
 
-The backend test runner is a development-only dependency and is not included in
-the packaged application's runtime requirements:
+Run the backend tests with Python's built-in test runner.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install pytest
 cd backend
-..\.venv\Scripts\python.exe -m pytest -q
+..\.venv\Scripts\python.exe -m unittest discover -s tests
+cd ..
 ```
 
 ## Building
