@@ -213,6 +213,7 @@ async function deleteFaction(factionId: number) {
 
   const faction = factions.value.find((entry) => entry.id === factionId)
   if (!faction) return
+  if (!window.confirm(`Delete faction “${faction.name}”?`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/factions/${factionId}`,

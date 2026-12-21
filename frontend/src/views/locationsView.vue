@@ -194,6 +194,7 @@ async function updateLocation() {
 async function deleteLocation() {
   if (!selectedCampaignId.value || !selectedEntry.value) return
 
+  if (!window.confirm(`Delete location “${selectedEntry.value.name}”?`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/locations/${selectedEntry.value.id}`,

@@ -134,6 +134,7 @@ async function replaceInvitation(invitationId: number) {
 async function revokeInvitation(invitationId: number) {
   const campaignId = selectedCampaignId.value
   if (!campaignId) return
+  if (!window.confirm(`Revoke this campaign invitation?`)) return
   const response = await DeleteAPI<CampaignInvitationDto>(
     `campaigns/${campaignId}/invitations/${invitationId}`,
   )
@@ -183,6 +184,7 @@ async function changeRole(
 async function removeMember(member: CampaignMembershipDto) {
   const campaignId = selectedCampaignId.value
   if (!campaignId) return
+  if (!window.confirm(`Remove ${member.username} from this campaign?`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     `campaigns/${campaignId}/members/${member.userId}`,
   )
@@ -197,6 +199,7 @@ async function removeMember(member: CampaignMembershipDto) {
 async function leaveCampaign() {
   const campaignId = selectedCampaignId.value
   if (!campaignId) return
+  if (!window.confirm(`Leave this campaign? You will lose access until invited again.`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     `campaigns/${campaignId}/members/self/leave`,
   )
@@ -211,6 +214,7 @@ async function leaveCampaign() {
 async function transferOwnership(member: CampaignMembershipDto) {
   const campaignId = selectedCampaignId.value
   if (!campaignId) return
+  if (!window.confirm(`Transfer campaign ownership to ${member.username}?`)) return
   const response = await PostAPI<CampaignOwnershipTransferDto>(
     `campaigns/${campaignId}/members/${member.userId}/transfer-ownership`,
     {},

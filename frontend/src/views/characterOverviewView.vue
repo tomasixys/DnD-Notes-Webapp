@@ -282,6 +282,7 @@ async function activateCharacter() {
 
 async function removePortrait() {
   if (!selectedCampaignId.value || !character.value) return
+  if (!window.confirm(`Remove the portrait for “${character.value.person.name}”?`)) return
   const response = await DeleteAPI<CharacterDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}/image`,

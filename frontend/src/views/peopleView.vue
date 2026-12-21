@@ -209,6 +209,7 @@ async function deletePerson() {
   const campaignId = selectedCampaignId.value
   const deletedPersonWasActive = selectedEntry.value.isActiveCharacter
 
+  if (!window.confirm(`Delete “${selectedEntry.value.name}”?${selectedEntry.value.characterProfileAvailable ? " This also deletes the character profile, portrait, notes and backstory." : ""}`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `campaigns/${campaignId}/people/${selectedEntry.value.id}`,

@@ -278,6 +278,7 @@ async function updateEntry() {
 async function deleteEntry() {
   if (!selectedEntry.value) return
   const deletedId = selectedEntry.value.id
+  if (!window.confirm(`Delete ${singularTitle.value} “${selectedEntry.value.title}”?`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `${notesEndpoint()}/${deletedId}`,

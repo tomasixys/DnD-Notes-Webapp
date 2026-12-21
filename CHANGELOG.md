@@ -33,6 +33,8 @@ and this changelog follows the structure described by
 
 ### Fixed
 
+- Added confirmation before deleting people, locations, factions, character
+  notes and portraits, or removing members and transferring ownership.
 - Deleted accounts no longer appear in the administration user list.
   When someone reuses a deleted username, only the new account appears.
 - SQLite upgrades preserve existing rolls when removing session numbers.
