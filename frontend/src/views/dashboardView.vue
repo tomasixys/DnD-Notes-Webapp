@@ -347,6 +347,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
               </RouterLink>
               <RouterLink
                 v-if="selectedCampaign.activeCharacterPersonId || selectedCampaign.assignedCharacterPersonId"
+                class="button-link"
                 :to="{
                   name: 'CharacterOverview',
                   params: { personId: selectedCampaign.activeCharacterPersonId || selectedCampaign.assignedCharacterPersonId },
@@ -610,7 +611,6 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
   gap: 0.75rem;
 }
 
-.play-actions a:not(.button-link),
 .recent-entries span {
   color: var(--color-accent-soft);
 }

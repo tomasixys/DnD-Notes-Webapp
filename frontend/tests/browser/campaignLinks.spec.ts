@@ -4,7 +4,7 @@ import { mockCampaign } from "./campaign"
 test.beforeEach(async ({ page }) => {
   await mockCampaign(page)
   await page.route("**/api/campaigns", route => route.fulfill({ json: ["Coast", "Mountain"].map((name, i) => ({
-    id: i + 1, name, membership_role: "owner", assigned_character_person_id: null,
+    id: i + 1, name, membership_role: "owner", assigned_character_person_id: i === 1 ? 12 : null,
     capabilities: ["campaign.read", "shared_resource.write"], session_count: 1,
   })) }))
   for (const id of [1, 2]) {
@@ -13,6 +13,14 @@ test.beforeEach(async ({ page }) => {
       date: "2026-01-01", description: "", tags: [],
     }] }))
   }
+})
+
+test("My character uses the dashboard button style and opens the assigned character", async ({ page }) => {
+  await page.goto("/dashboard?campaign=2")
+  const character = page.getByRole("link", { name: "My character" })
+  await expect(character).toHaveClass(/button-link/)
+  await character.click()
+  await expect(page).toHaveURL(/character\/12\/overview\?campaign=2$/)
 })
 
 test("explicit campaign links override local selection and survive reload and copied links", async ({ page }) => {

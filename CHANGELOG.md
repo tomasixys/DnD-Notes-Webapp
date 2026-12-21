@@ -24,8 +24,9 @@ and this changelog follows the structure described by
   offer a retry, and the browser console no longer logs queries or results.
 - Character profiles explain campaign sharing before you write. Notes and
   backstory show the audience first and label private, restricted and campaign entries.
-- The dashboard opens the latest session by play date, links to your character
-  and shows up to five recently viewed shared entries for this campaign in this tab.
+- The dashboard has buttons to resume the latest session by play date and
+  open your character. It also shows up to five recently viewed shared entries
+  for this campaign in this tab.
   Signing out or losing campaign access clears the corresponding history.
 - Campaign links include the campaign ID. Older links use the selected
   campaign, and unavailable campaign links show an access message.
