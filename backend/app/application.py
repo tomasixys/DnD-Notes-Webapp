@@ -52,6 +52,7 @@ from app.routers import (
     people,
     rolls,
     search,
+    tags,
     memberships,
     notifications,
 )
@@ -157,6 +158,7 @@ def create_app(
     application.include_router(factions.router)
     application.include_router(rolls.router)
     application.include_router(search.router)
+    application.include_router(tags.router)
     application.include_router(characters.router)
     application.include_router(changes.router)
     application.include_router(inventory.router)
