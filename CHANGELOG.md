@@ -15,6 +15,7 @@ and this changelog follows the structure described by
   character, and tags show when a name is missing or has multiple matches.
 - Tag fields suggest existing campaign tags and linked entries as you type.
   Faction, location and parent location fields also suggest matching names.
+  Use the arrow keys and Enter, or tap a suggestion on a phone.
 - Added Changelog and Known Issues pages to the account menu.
 - Users can report issues from inside the application and track their status.
   Reports remain private until an administrator acknowledges and publishes

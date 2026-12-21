@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from "vue"
+import { computed, nextTick, ref, useId, watch } from "vue"
 import { useTagSuggestions } from "@/composables/useTagSuggestions"
 import { resourceLabels } from "@/types/tagTypes"
 import { activeTag, matchTags, type RelationshipField } from "@/utils/tagInput"
@@ -17,6 +17,7 @@ const id = useId()
 const input = ref<HTMLInputElement | null>(null)
 const open = ref(false)
 const above = ref(false)
+const available = ref(240)
 const caret = ref(0)
 const selected = ref(-1)
 const token = computed(() => activeTag(text.value, caret.value, !!props.relationship))
@@ -28,11 +29,31 @@ function show() {
   if (!field) return
   caret.value = field.selectionStart ?? text.value.length
   selected.value = -1
-  const bounds = field.getBoundingClientRect()
-  const below = window.innerHeight - bounds.bottom
-  above.value = (!props.relationship && bounds.top >= 260) || (below < 260 && bounds.top > below)
   open.value = true
 }
+
+// The on-screen keyboard may resize only the visual viewport.
+function positionList() {
+  if (!input.value) return
+  const bounds = input.value.getBoundingClientRect()
+  const viewport = window.visualViewport
+  const top = bounds.top - (viewport?.offsetTop ?? 0)
+  const below = (viewport?.height ?? window.innerHeight) - top - bounds.height
+  above.value = (!props.relationship && top >= 260) || (below < 260 && top > below)
+  available.value = Math.max(48, (above.value ? top : below) - 10)
+}
+
+watch(expanded, (visible, _, cleanup) => {
+  if (!visible) return
+  positionList()
+  const viewport = window.visualViewport ?? window
+  window.addEventListener("scroll", positionList, true)
+  viewport.addEventListener("resize", positionList)
+  cleanup(() => {
+    window.removeEventListener("scroll", positionList, true)
+    viewport.removeEventListener("resize", positionList)
+  })
+}, { flush: "post" })
 
 function focus() {
   show()
@@ -96,6 +117,7 @@ function handleKey(event: KeyboardEvent) {
       <ul
         v-show="expanded" :id="id + '-list'" role="listbox" :aria-label="label + ' suggestions'"
         :class="{ above }"
+        :style="{ '--available': available + 'px' }"
       >
         <li
           v-for="(option, index) in options" :id="id + '-' + index" :key="option.value"
@@ -147,7 +169,7 @@ ul {
   margin: 0;
   padding: 0.25rem;
   list-style: none;
-  max-height: min(15rem, 36dvh);
+  max-height: min(15rem, 36dvh, var(--available));
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--color-border);

@@ -132,3 +132,29 @@ test("resolved character tags navigate and invalid references show their status"
   await page.getByRole("button", { name: /Open Character note: Plans/ }).click()
   await expect(page).toHaveURL(/character\/4\/notes\/5\?campaign=1$/)
 })
+
+test.describe("touch navigation", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 560 } })
+
+  test("phone users can scroll suggestions and tap a typed link", async ({ page }) => {
+    await page.route("**/api/campaigns/1/tags/suggestions", route => route.fulfill({ json:
+      Array.from({ length: 10 }, (_, i) => ({
+        label: "Harbour district " + i, reference_id: i + 1, reference_type: "location", ambiguous: false,
+      })),
+    }))
+    await page.goto("/people/1")
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
+    const tags = page.getByRole("combobox", { name: "Tags" })
+    await tags.scrollIntoViewIfNeeded()
+    await tags.fill("harb")
+    const list = page.getByRole("listbox")
+    await expect(list).toBeInViewport()
+    await page.setViewportSize({ width: 360, height: 360 })
+    await tags.scrollIntoViewIfNeeded()
+    await expect(list).toBeInViewport()
+    await expect.poll(() => list.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.getByRole("option").last().tap()
+    await expect(tags).toHaveValue("location:Harbour district 7")
+    await expect(list).toBeHidden()
+  })
+})
