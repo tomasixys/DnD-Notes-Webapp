@@ -2,7 +2,8 @@
 import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
-import { useRouter } from "vue-router"
+import { recentLabels, useRecentEntries } from "@/stores/recentEntries"
+import { RouterLink, useRouter } from "vue-router"
 import { reactive, ref, onBeforeMount, onBeforeUnmount } from "vue"
 import type {
   CampaignCapability,
@@ -24,6 +25,7 @@ import { withExpectedRevision } from "@/utils/concurrency";
 import { useAuthStore } from "@/stores/authStore"
 const confirmAction = useConfirmation()
 const router = useRouter()
+const recentEntries = useRecentEntries().read()
 const auth = useAuthStore()
 
 const {
@@ -297,7 +299,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
       <h2>Campaign Dashboard</h2>
       <p>
         {{ selectedCampaign
-          ? "Manage your campaign or switch to a different."
+          ? "Continue playing or switch campaigns."
           : "Choose a campaign or start a new one."
         }}
       </p>
@@ -306,7 +308,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
 
     <article v-if="viewMode === ViewModes.Current" class="dashboard-card">
       <template v-if="selectedCampaign">
-        <div class="campaign-summary">
+        <div class="campaign-summary" :class="{ illustrated: selectedCampaignImageUrl }">
           <img
             v-if="selectedCampaignImageUrl"
             class="campaign-image"
@@ -316,6 +318,24 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
 
           <div class="campaign-info">
             <h3>{{ selectedCampaign.name }}</h3>
+            <div class="play-actions">
+              <RouterLink
+                class="button-link"
+                :to="{ name: 'SessionNotes', params: { id: '' }, query: { campaign: selectedCampaign.id } }"
+              >
+                {{ selectedCampaign.sessionCount ? "Resume latest session" : "Open sessions" }}
+              </RouterLink>
+              <RouterLink
+                v-if="selectedCampaign.activeCharacterPersonId || selectedCampaign.assignedCharacterPersonId"
+                :to="{
+                  name: 'CharacterOverview',
+                  params: { personId: selectedCampaign.activeCharacterPersonId || selectedCampaign.assignedCharacterPersonId },
+                  query: { campaign: selectedCampaign.id },
+                }"
+              >
+                My character
+              </RouterLink>
+            </div>
 
             <p class="player-character">
               <strong>Player characters:</strong>
@@ -336,6 +356,18 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
             </p>
           </div>
         </div>
+
+        <nav v-if="recentEntries.length" class="recent-entries" aria-label="Recently opened">
+          <h4>Recently opened</h4>
+          <RouterLink
+            v-for="entry in recentEntries"
+            :key="`${entry.name}-${entry.id}`"
+            :to="{ name: entry.name, params: { id: entry.id }, query: { campaign: selectedCampaign.id } }"
+          >
+            <span>{{ recentLabels[entry.name] }}</span>
+            {{ entry.title }}
+          </RouterLink>
+        </nav>
 
         <div class="dashboard-actions">
           <button type="button" @click="showNewCampaignForm">
@@ -537,6 +569,8 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
 }
 
 .dashboard-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 1.5rem;
   border: 1px solid var(--color-border);
   border-radius: 1rem;
@@ -548,7 +582,49 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
   font-size: 1.5rem;
 }
 
-.campaign-summary {
+.play-actions,
+.recent-entries {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.play-actions a:not(.button-link),
+.recent-entries span {
+  color: var(--color-accent-soft);
+}
+
+.recent-entries {
+  border-block: 1px solid var(--color-border);
+  padding-block: 1rem;
+  margin-top: 1rem;
+}
+
+.recent-entries h4 {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.recent-entries a {
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  text-decoration: none;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.recent-entries span {
+  display: block;
+  font-size: 0.85rem;
+}
+
+.recent-entries a:hover {
+  border-color: var(--color-accent);
+}
+
+.campaign-summary.illustrated {
   display: grid;
   grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
   gap: 1.5rem;
@@ -625,7 +701,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
 }
 
 @media (max-width: 800px) {
-  .campaign-summary {
+  .campaign-summary.illustrated {
     grid-template-columns: 1fr;
   }
 

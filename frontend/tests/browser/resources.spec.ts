@@ -66,3 +66,17 @@ test("People retries a failed load without suggesting the list is empty", async 
   await page.getByRole("button", { name: "Retry" }).click()
   await expect(page.locator("article h3")).toHaveText("Nalia")
 })
+
+test("recent entries follow selection and forget deleted people", async ({ page }) => {
+  await page.route("**/api/campaigns/1/people/1?expected_revision=3", route =>
+    route.fulfill({ json: { deleted_id: 1 } }),
+  )
+  await page.goto("/people/1")
+  await page.getByRole("button", { name: "Delete" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete entry" }).click()
+  await expect(page).toHaveURL(/people\/2\?campaign=1$/)
+  await page.getByRole("link", { name: "Coast" }).click()
+  const recent = page.getByRole("navigation", { name: "Recently opened" })
+  await expect(recent).toContainText("Fenn")
+  await expect(recent).not.toContainText("Nalia")
+})

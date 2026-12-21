@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRecentEntries } from "@/stores/recentEntries"
 import { computed, provide, ref, watch } from "vue"
 import { RouterView, useRoute, useRouter } from "vue-router"
 
@@ -33,6 +34,9 @@ const selectedSessionId = computed(() => {
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null,
 )
+const recent = useRecentEntries()
+recent.track("SessionNotes", () => selectedSession.value)
+
 const selectedSessionNumber = computed(() => {
   const index = sessions.value.findIndex(
     (session) => session.id === selectedSessionId.value,
@@ -74,6 +78,7 @@ function upsertSession(session: SessionListItemDto) {
 }
 
 function removeSession(sessionId: number) {
+  recent.forget("SessionNotes", sessionId)
   sessions.value = removeById(sessions.value, sessionId)
 }
 

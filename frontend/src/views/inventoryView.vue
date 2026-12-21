@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRecentEntries } from "@/stores/recentEntries"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, onBeforeMount, nextTick, ref } from "vue"
 
@@ -53,6 +54,9 @@ const {
   routeName: "Inventory",
   onRouteEntryChange: closeEditor,
 })
+
+const recent = useRecentEntries()
+recent.track("Inventory", () => selectedEntry.value && ({ id: selectedEntry.value.id, title: selectedEntry.value.name }))
 
 const totalFunds = computed(() => moneyValue(inventory.value?.purse.totalValue))
 const inventoryValue = computed(() =>
@@ -148,6 +152,7 @@ async function deleteItem() {
   if (!item) return
   showDeleteConfirmation.value = false
   const result = await writeInventory(`/items/${item.id}`, url => DeleteAPI<InventoryDto>(url))
+  if (result) recent.forget("Inventory", item.id)
   if (result && entryIdFromUrl.value === item.id) await replaceWithFirstEntry()
 }
 

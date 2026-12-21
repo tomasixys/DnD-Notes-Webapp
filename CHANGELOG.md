@@ -20,6 +20,8 @@ and this changelog follows the structure described by
 
 ### Changed
 
+- The dashboard opens the latest session by play date, links to your character
+  and shows up to five recently viewed shared entries for this campaign in this tab.
 - Campaign links include the campaign ID. Older links use the selected
   campaign, and unavailable campaign links show an access message.
 - Destructive actions now use a shared confirmation dialog. Dialogs support

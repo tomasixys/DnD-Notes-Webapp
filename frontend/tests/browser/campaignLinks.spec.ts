@@ -47,3 +47,23 @@ test("campaign selection and browser history stay in sync", async ({ page }) => 
   await page.goBack()
   await expect(page.getByRole("heading", { name: "Coast" })).toBeVisible()
 })
+
+test("dashboard resumes by played date and remembers the last session tab per campaign", async ({ page }) => {
+  await page.route("**/api/campaigns/1/sessions", route => route.fulfill({ json: [
+    { id: 8, campaign_id: 1, title: "Prologue", date: "2025-12-01", description: "", revision: 1, tags: [] },
+    { id: 7, campaign_id: 1, title: "Arrival", date: "2026-01-01", description: "", revision: 1, tags: [] },
+  ] }))
+  await page.goto("/dashboard?campaign=1")
+  await page.getByRole("link", { name: "Resume latest session" }).click()
+  await expect(page).toHaveURL(/sessions\/7\/notes\?campaign=1$/)
+  await page.getByRole("link", { name: "Rolls" }).click()
+  await expect(page).toHaveURL(/sessions\/7\/rolls\?campaign=1$/)
+  await page.getByRole("link", { name: "Coast" }).click()
+  const recent = page.getByRole("navigation", { name: "Recently opened" })
+  await expect(recent.getByRole("link")).toHaveCount(1)
+  await expect(recent.getByRole("link")).toHaveAttribute("href", "/sessions/7/rolls?campaign=1")
+  await page.reload()
+  await expect(recent).toContainText("Arrival")
+  await page.goto("/dashboard?campaign=2")
+  await expect(recent).toHaveCount(0)
+})

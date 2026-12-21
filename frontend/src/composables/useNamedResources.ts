@@ -1,3 +1,4 @@
+import { useRecentEntries } from "@/stores/recentEntries"
 import { useConfirmation } from "@/composables/useConfirmation"
 import { computed, ref, shallowRef, watch } from "vue"
 
@@ -38,6 +39,9 @@ export function useNamedResources<T extends Entry>(options: {
       routeName: options.routeName,
       onRouteEntryChange: closeForm,
     })
+
+  const recent = useRecentEntries()
+  recent.track(options.routeName, () => selectedEntry.value && ({ id: selectedEntry.value.id, title: selectedEntry.value.name }))
 
   const editing = () => viewMode.value !== ViewModes.Details
   const { canDiscard } = useDraftGuard(editing, () => options.form, {
@@ -129,6 +133,7 @@ export function useNamedResources<T extends Entry>(options: {
         error.value = result.message
         return
       }
+      recent.forget(options.routeName, current.id)
       entries.value = removeById(entries.value, result.deletedId)
       options.afterDelete?.(current)
       saving.value = false
