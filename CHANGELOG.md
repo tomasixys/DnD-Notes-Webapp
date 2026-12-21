@@ -10,6 +10,8 @@ and this changelog follows the structure described by
 
 ### Added
 
+- Search the party inventory by item name, description, category or rarity.
+  Use the Inventory filter to narrow results and open an item directly.
 - Delete your last roll in a session without clearing earlier rolls. The button
   shows the roll value and both session and campaign statistics update immediately.
 - Open “Referenced by” on an entry to find sessions, people, places, factions

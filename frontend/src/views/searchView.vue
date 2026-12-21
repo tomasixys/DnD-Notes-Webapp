@@ -6,7 +6,7 @@ import { useCampaignStore } from "@/stores/campaignStore"
 import { useSearchStore } from "@/stores/searchStore"
 import type { SearchResponseDto, SearchResultDto } from "@/types/DataTransferObjects"
 import { resourceRoute } from "@/utils/resourceLinks"
-import type { ResourceType } from "@/types/resourceTypes"
+import type { SearchResourceType } from "@/types/resourceTypes"
 
 const route = useRoute()
 const router = useRouter()
@@ -15,7 +15,7 @@ const { selectedCampaignId } = useCampaignStore()
 const { cacheSearch, getCachedSearch } = useSearchStore()
 
 const resourceOptions: Array<{
-  type: ResourceType
+  type: SearchResourceType
   label: string
 }> = [
   { type: "session",  label: "Sessions" },
@@ -24,10 +24,11 @@ const resourceOptions: Array<{
   { type: "faction",  label: "Factions" },
   { type: "character_note", label: "Character notes" },
   { type: "backstory_note", label: "Backstory" },
+  { type: "inventory_item", label: "Inventory" },
 ]
 
 const allResourceTypes = resourceOptions.map( (option) => option.type )
-const selectedResourceTypes = ref<ResourceType[]>([])
+const selectedResourceTypes = ref<SearchResourceType[]>([])
 const searchResults = ref<SearchResultDto[]>([])
 const searchInput = ref("")
 
@@ -36,7 +37,7 @@ const queryFromUrl = computed(() => {
   return (typeof query === "string") ? query.trim() : ""
 })
 
-const resourceTypesFromUrl = computed<ResourceType[]>(() => {
+const resourceTypesFromUrl = computed<SearchResourceType[]>(() => {
   const parameter = route.query.types
 
   if (typeof parameter !== "string" || !parameter.trim()) {
@@ -101,12 +102,15 @@ const groupedResults = computed(() => {
 const totalResultCount = computed(() => { return searchResults.value?.length ?? 0 })
 
 function getResultRoute(result: SearchResultDto) {
+  if (result.resourceType === "inventory_item") {
+    return { name: "Inventory", params: { id: result.resourceId }, query: { campaign: result.campaignId } }
+  }
   return resourceRoute(
     result.campaignId, result.resourceType, result.resourceId, result.parentResourceId,
   )
 }
 
-function normalizeResourceTypes(types: ResourceType[]) {
+function normalizeResourceTypes(types: SearchResourceType[]) {
   return allResourceTypes.filter((type) => types.includes(type))
 }
 

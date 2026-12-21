@@ -106,3 +106,18 @@ test("the purse dialog focuses the first coin and preserves changes on cancelled
   await expect(dialog).toBeHidden()
   await expect(trigger).toBeFocused()
 })
+
+test("global search includes inventory and opens the matching item", async ({ page }) => {
+  await page.route("**/api/campaigns/1/search", route => {
+    expect(route.request().postDataJSON().resource_types).toContain("inventory_item")
+    return route.fulfill({ json: { results: [{
+      campaign_id: 1, resource_type: "inventory_item", resource_id: 2,
+      title: "Amulet", context: "Valuable · ×1", snippet: "A silver charm", relevance: 1,
+    }] } })
+  })
+  await page.goto("/search?q=amulet&campaign=1")
+  await expect(page.getByRole("checkbox", { name: "Inventory" })).toBeChecked()
+  await page.getByRole("link", { name: /Amulet/ }).click()
+  await expect(page).toHaveURL(/inventory\/2\?campaign=1$/)
+  await expect(page.getByRole("heading", { name: "Amulet" })).toBeVisible()
+})

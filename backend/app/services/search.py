@@ -1,7 +1,7 @@
 import re
 
 from fastapi import HTTPException
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlmodel import select
 
 from app.models.api import (
@@ -10,11 +10,14 @@ from app.models.api import (
     SearchResponseDto,
     SearchResultDto,
 )
+from app.models.api.search import SearchResourceType
 from app.models.database import (
     BackstoryNote,
     CharacterNote,
     Episode,
     Faction,
+    Inventory,
+    InventoryItem,
     Location,
     Person,
 )
@@ -28,7 +31,10 @@ from app.authorization.resource_policy import ResourceAccessPolicy
 from app.services.tags import ResourceTags, TagService
 
 
-SEARCHABLE_RESOURCE_TYPES = tuple(ResourceType)
+SEARCHABLE_RESOURCE_TYPES: dict[str, SearchResourceType] = {
+    **{kind.value: kind for kind in ResourceType},
+    "inventory_item": "inventory_item",
+}
 
 
 def _create_like_pattern(query: str) -> str:
@@ -150,6 +156,11 @@ class SearchService:
                 for note, name in notes
             )
 
+        if "inventory_item" in requested_types:
+            results.extend(
+                self._item_result(item, query) for item in self._find_items(pattern)
+            )
+
         results.sort(
             key=lambda result: (
                 -result.relevance,
@@ -166,18 +177,18 @@ class SearchService:
     @staticmethod
     def _parse_requested_types(
         requested_types: list[str] | None,
-    ) -> list[ResourceType]:
+    ) -> list[SearchResourceType]:
         if not requested_types or not any(requested_types):
-            return list(SEARCHABLE_RESOURCE_TYPES)
+            return list(SEARCHABLE_RESOURCE_TYPES.values())
 
         try:
             return list(
                 dict.fromkeys(
-                    ResourceType(value.strip())
+                    SEARCHABLE_RESOURCE_TYPES[value.strip()]
                     for value in requested_types
                 )
             )
-        except ValueError:
+        except KeyError:
             raise HTTPException(
                 status_code=400,
                 detail="Unknown search resource type",
@@ -191,6 +202,51 @@ class SearchService:
         return self.tags.find_matching_owner_ids(
             resource_type,
             pattern,
+        )
+
+    def _find_items(self, pattern: str) -> list[InventoryItem]:
+        # Only the first inventory is exposed by InventoryService.get_default.
+        inventory_id = (
+            select(Inventory.id)
+            .where(Inventory.campaign_id == self.context.campaign_id)
+            .order_by(Inventory.id)
+            .limit(1)
+            .scalar_subquery()
+        )
+        return self.db.exec(
+            select(InventoryItem).where(
+                InventoryItem.inventory_id == inventory_id,
+                or_(
+                    InventoryItem.name.ilike(pattern, escape="\\"),
+                    InventoryItem.description.ilike(pattern, escape="\\"),
+                    InventoryItem.category.ilike(pattern, escape="\\"),
+                    func.replace(InventoryItem.rarity, "_", " ").ilike(pattern, escape="\\"),
+                ),
+            )
+        ).all()
+
+    def _item_result(self, item: InventoryItem, query: str) -> SearchResultDto:
+        rarity = item.rarity.value.replace("_", " ") if item.rarity else ""
+        category = item.category.value
+        matched_fields, relevance = _evaluate_search_fields(
+            query,
+            [
+                SearchField("name", item.name, 1.0),
+                SearchField("category", category, 0.7),
+                SearchField("rarity", rarity, 0.7),
+                SearchField("description", item.description, 0.55),
+            ],
+        )
+        labels = [category.capitalize(), rarity.capitalize(), f"×{item.quantity}"]
+        return SearchResultDto(
+            campaign_id=self.context.campaign_id,
+            resource_type="inventory_item",
+            resource_id=item.id,
+            title=item.name,
+            context=" · ".join(label for label in labels if label),
+            snippet=item.description,
+            matched_fields=matched_fields,
+            relevance=relevance,
         )
 
     def _find_people(self, pattern: str) -> list[Person]:
