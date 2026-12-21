@@ -70,6 +70,10 @@ class RequestLimitTests(unittest.TestCase):
                 ),
                 ("upload", settings.upload_per_minute),
             ),
+            (
+                request("POST", "/api/campaigns/2/gallery/session/4", "multipart/form-data"),
+                ("upload", settings.upload_per_minute),
+            ),
             (request("GET", "/api/campaigns/2"), None),
         ]
         for candidate, expected in cases:

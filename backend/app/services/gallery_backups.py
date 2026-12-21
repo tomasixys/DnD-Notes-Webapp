@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import PurePosixPath
 from zipfile import ZipFile
 
 from fastapi import HTTPException
@@ -40,7 +40,7 @@ def restore_gallery(
     seen = set()
     for entry in images:
         parent_id = parent_ids[entry.parent_type].get(entry.parent_id)
-        if (not parent_id or entry.path in seen or str(Path(entry.path)) != entry.path
+        if (not parent_id or entry.path in seen or str(PurePosixPath(entry.path)) != entry.path
                 or not entry.path.startswith("assets/gallery/")):
             raise HTTPException(400, "Invalid gallery image reference.")
         seen.add(entry.path)

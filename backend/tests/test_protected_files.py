@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import HTTPException
 from PIL import Image
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -24,6 +24,7 @@ from app.file_storage import (
     validate_client_filename,
     write_image_from_bytes,
 )
+from app.migrations import run_database_migrations
 from app.models.api import CharacterCreate, PersonData
 from app.models.database import Campaign, Episode, Faction, Location, Person
 from app.authorization.enums import CampaignRole
@@ -201,6 +202,18 @@ class AssetAuthorizationTests(ProtectedFileTestCase):
         return SimpleNamespace(
             filename="castle.png", content_type="image/png", file=io.BytesIO(png_bytes()),
         )
+
+    def test_upgrade_existing_database_adds_the_gallery(self):
+        with self.engine.begin() as connection:
+            connection.execute(text("DROP TABLE gallery_image"))
+            connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32))"))
+            connection.execute(text("INSERT INTO alembic_version VALUES ('0006_roll_history')"))
+        run_database_migrations(self.engine)
+        inspector = inspect(self.engine)
+        self.assertTrue(inspector.has_table("gallery_image"))
+        keys = inspector.get_foreign_keys("gallery_image")
+        self.assertEqual(5, len(keys))
+        self.assertTrue(all(key["options"]["ondelete"] == "CASCADE" for key in keys))
 
     def test_gallery_permissions_and_thumbnails(self):
         with Session(self.engine) as db:
