@@ -44,6 +44,7 @@ from app.routers import (
     changes,
     episodes,
     factions,
+    gallery,
     health,
     inventory,
     invitations,
@@ -148,6 +149,7 @@ def create_app(
 
     application.include_router(campaigns.router)
     application.include_router(assets.router)
+    application.include_router(gallery.router)
     application.include_router(invitations.router)
     application.include_router(memberships.router)
     application.include_router(campaign_backups.router)

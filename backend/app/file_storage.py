@@ -8,7 +8,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from fastapi import HTTPException, UploadFile
-from PIL import Image, ImageSequence, UnidentifiedImageError
+from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 
 from app.app_paths import get_transient_backups_dir, get_uploads_dir
 
@@ -140,7 +140,7 @@ def inspect_image_bytes(data: bytes) -> tuple[str, str]:
     return image_type
 
 
-def save_image_from_uploadfile(campaign_id: int, file: UploadFile) -> str:
+def read_image_upload(file: UploadFile) -> tuple[bytes, str, str]:
     filename = validate_client_filename(file.filename)
     data = file.file.read(MAX_IMAGE_SIZE_BYTES + 1)
     media_type, extension = inspect_image_bytes(data)
@@ -161,6 +161,21 @@ def save_image_from_uploadfile(campaign_id: int, file: UploadFile) -> str:
             status_code=400,
             detail="Uploaded image content does not match its content type.",
         )
+    return data, media_type, extension
+
+
+def make_thumbnail(data: bytes) -> bytes:
+    """Render the first frame of a validated upload, preserving transparency."""
+    with Image.open(io.BytesIO(data)) as image:
+        image.thumbnail((384, 384), Image.Resampling.LANCZOS)
+        preview = ImageOps.exif_transpose(image).convert("RGBA")
+        output = io.BytesIO()
+        preview.save(output, format="WEBP", quality=82)
+        return output.getvalue()
+
+
+def save_image_from_uploadfile(campaign_id: int, file: UploadFile) -> str:
+    data, _, extension = read_image_upload(file)
     return write_image_from_bytes(campaign_id, extension, data)
 
 

@@ -19,7 +19,7 @@ from .v7 import migrate_to_v7
 
 CURRENT_DATABASE_VERSION = 7
 PORTABLE_BASELINE_REVISION = "0001_current_schema"
-PORTABLE_HEAD_REVISION = "0006_roll_history"
+PORTABLE_HEAD_REVISION = "0007_gallery"
 PORTABLE_MIGRATION_DIR = Path(__file__).resolve().parent / "portable"
 
 MIGRATIONS = {

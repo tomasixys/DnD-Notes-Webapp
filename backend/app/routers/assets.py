@@ -1,11 +1,11 @@
 from enum import Enum
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from app.authorization.context import CampaignContext
 from app.authorization.dependencies import get_shared_read_context
-from app.file_storage import resolve_stored_image
+from app.file_storage import make_thumbnail, resolve_stored_image
 from app.services.characters import CharacterService
 
 
@@ -38,10 +38,12 @@ class CampaignAssetKind(str, Enum):
     BANNER = "banner"
 
 
-def image_response(relative_path: str) -> FileResponse:
+def image_response(relative_path: str, thumbnail: bool = False) -> Response:
     if not relative_path:
         raise HTTPException(status_code=404, detail="Asset not found.")
     stored = resolve_stored_image(relative_path)
+    if thumbnail:
+        return Response(make_thumbnail(stored.path.read_bytes()), media_type="image/webp", headers=PRIVATE_ASSET_HEADERS)
     return FileResponse(
         stored.path,
         media_type=stored.media_type,
@@ -57,13 +59,14 @@ def image_response(relative_path: str) -> FileResponse:
 def get_campaign_asset(
     asset_kind: CampaignAssetKind,
     context: CampaignContext = Depends(get_shared_read_context),
-) -> FileResponse:
+    thumbnail: bool = False,
+) -> Response:
     relative_path = (
         context.campaign.image_path
         if asset_kind is CampaignAssetKind.IMAGE
         else context.campaign.banner_image_path
     )
-    return image_response(relative_path)
+    return image_response(relative_path, thumbnail)
 
 
 @router.get(
@@ -74,6 +77,7 @@ def get_campaign_asset(
 def get_character_portrait(
     person_id: int,
     context: CampaignContext = Depends(get_shared_read_context),
-) -> FileResponse:
+    thumbnail: bool = False,
+) -> Response:
     profile = CharacterService(context).get_profile(person_id)
-    return image_response(profile.image_path)
+    return image_response(profile.image_path, thumbnail)
