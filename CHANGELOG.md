@@ -20,6 +20,10 @@ and this changelog follows the structure described by
 
 ### Changed
 
+- The header keeps the account button in reach on smaller screens. A compact
+  menu replaces the scrolling links, and phone users can expand search on demand.
+  Section tabs stay visible while browsing.
+
 - Resolved and rejected issue reports now move out of the active administrator
   queue into a separate closed-report history, where they can still be reopened.
 - Sessions are now sorted and numbered by their played date. New sessions
