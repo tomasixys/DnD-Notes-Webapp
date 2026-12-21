@@ -36,6 +36,7 @@ class TagApiIntegrationTests(unittest.TestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
+        self.addCleanup(self.engine.dispose)
         SQLModel.metadata.create_all(self.engine)
 
     def test_resource_endpoints_return_structured_tags_and_search_tags(self):

@@ -38,6 +38,7 @@ class TagHandlerTests(unittest.TestCase):
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
+        self.addCleanup(self.engine.dispose)
         SQLModel.metadata.create_all(self.engine)
 
     def test_parses_reserved_prefixes_and_keeps_unknown_prefixes_passive(self):
