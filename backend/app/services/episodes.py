@@ -228,6 +228,7 @@ class EpisodeService:
         episode: Episode,
     ) -> CampaignBackupEpisode:
         return CampaignBackupEpisode(
+            backup_id=episode.id,
             date=episode.date,
             title=episode.title,
             description=episode.content,

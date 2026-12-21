@@ -25,7 +25,9 @@ from app.file_storage import (
     write_image_from_bytes,
 )
 from app.models.api import CharacterCreate, PersonData
-from app.models.database import Campaign
+from app.models.database import Campaign, Episode, Faction, Location, Person
+from app.authorization.enums import CampaignRole
+from app.services.gallery import GalleryService
 from app.routers.assets import (
     CampaignAssetKind,
     get_campaign_asset,
@@ -193,6 +195,84 @@ class AssetAuthorizationTests(ProtectedFileTestCase):
     def tearDown(self):
         self.engine.dispose()
         super().tearDown()
+
+    @staticmethod
+    def upload():
+        return SimpleNamespace(
+            filename="castle.png", content_type="image/png", file=io.BytesIO(png_bytes()),
+        )
+
+    def test_gallery_permissions_and_thumbnails(self):
+        with Session(self.engine) as db:
+            campaign = Campaign(name="First")
+            owner = campaign_context(db, campaign)
+            character = CharacterService(owner).create(
+                CharacterCreate(person=PersonData(name="Nalia"))
+            )
+            person_id = character.person.id
+            gallery = GalleryService(owner)
+            gallery.upload("person", person_id, self.upload(), "At the gates")
+            entry, = gallery.list_images("person", person_id).images
+            self.assertTrue(entry.character)
+            image_id = entry.url.split("/")[-1]
+            self.assertEqual((png_bytes(), "image/png"), gallery.content(image_id, False))
+            preview, media = gallery.content(image_id, True)
+            self.assertEqual("image/webp", media)
+            self.assertEqual((4, 4), Image.open(io.BytesIO(preview)).size)
+            for role in (CampaignRole.MEMBER, CampaignRole.VIEWER):
+                reader = GalleryService(campaign_context(
+                    db, campaign, role=role, user=create_user(db),
+                ))
+                self.assertFalse(reader.list_images("person", person_id).can_upload)
+                self.assertFalse(reader.list_images().images[0].can_delete)
+                with self.assertRaises(HTTPException) as denied:
+                    reader.delete(image_id)
+                self.assertEqual(403, denied.exception.status_code)
+                with self.assertRaises(HTTPException):
+                    reader.upload("person", person_id, self.upload(), "")
+            other = GalleryService(campaign_context(db, Campaign(name="Second")))
+            self.assertEqual([], other.list_images().images)
+            for operation in (
+                lambda: other.content(image_id, True),
+                lambda: other.content(image_id, False),
+                lambda: other.delete(image_id),
+                lambda: other.upload("person", person_id, self.upload(), ""),
+            ):
+                with self.assertRaises(HTTPException) as hidden:
+                    operation()
+                self.assertEqual(404, hidden.exception.status_code)
+            gallery.delete(image_id)
+            self.assertEqual([], gallery.list_images().images)
+
+    def test_gallery_backup_remaps_parents_and_cascades_on_delete(self):
+        with Session(self.engine) as db:
+            campaign = Campaign(name="First")
+            owner = campaign_context(db, campaign)
+            gallery = GalleryService(owner)
+            resources = {
+                "session": Episode(campaign_id=campaign.id, title="Arrival", date="2026-01-01"),
+                "person": Person(campaign_id=campaign.id, name="Finn"),
+                "location": Location(campaign_id=campaign.id, name="Keep"),
+                "faction": Faction(campaign_id=campaign.id, name="Guild"),
+            }
+            db.add_all(resources.values())
+            db.flush()
+            for kind, parent in resources.items():
+                gallery.upload(kind, parent.id, self.upload(), kind)
+            backups = CampaignBackupService(db, owner.user)
+            archive = backups.export(owner)
+            restored = backups.import_archive(archive.path.read_bytes())
+            copy = GalleryService(CampaignContext.resolve(db, restored.id, owner.user))
+            images = copy.list_images().images
+            self.assertEqual(4, len(images))
+            for entry in images:
+                self.assertEqual(entry.caption, entry.parent_type)
+                self.assertNotEqual(resources[entry.caption].id, entry.parent_id)
+                self.assertEqual(png_bytes(), copy.content(entry.url.split("/")[-1], False)[0])
+            db.delete(resources["location"])
+            db.commit()
+            self.assertEqual(3, len(gallery.list_images().images))
+            self.assertEqual(4, len(copy.list_images().images))
 
     def test_campaign_asset_requires_current_membership(self):
         with Session(self.engine) as db:

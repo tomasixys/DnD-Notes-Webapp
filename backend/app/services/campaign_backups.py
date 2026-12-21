@@ -41,6 +41,7 @@ from app.services.character_notes import (
 from app.services.characters import CharacterService
 from app.services.episodes import EpisodeService
 from app.services.factions import FactionService
+from app.services.gallery_backups import export_gallery, restore_gallery
 from app.services.inventory import InventoryService
 from app.services.locations import LocationService
 from app.services.people import PersonService
@@ -151,6 +152,7 @@ class CampaignBackupService:
                             context.active_character_person_id
                         ),
                     ),
+                    gallery=export_gallery(context, archive),
                     sessions=episodes.list_backup_entries(),
                     people=people.list_backup_entries(),
                     characters=characters.list_backup_entries(
@@ -374,12 +376,19 @@ class CampaignBackupService:
                 if person_backup.backup_id is not None:
                     person_id_map[person_backup.backup_id] = person.id
 
-            for location_backup in backup.locations:
-                locations.stage_restore(location_backup)
-            for faction_backup in backup.factions:
-                factions.stage_restore(faction_backup)
-            for episode_backup in backup.sessions:
-                episodes.stage_restore(episode_backup)
+            parent_ids = {"person": person_id_map}
+            for kind, records, service in (
+                ("location", backup.locations, locations),
+                ("faction", backup.factions, factions),
+                ("session", backup.sessions, episodes),
+            ):
+                parent_ids[kind] = {}
+                for record in records:
+                    resource = service.stage_restore(record)
+                    if record.backup_id is not None:
+                        parent_ids[kind][record.backup_id] = resource.id
+
+            restore_gallery(context, archive, backup.gallery, parent_ids)
 
             for character_backup in backup.characters:
                 self._restore_character(
