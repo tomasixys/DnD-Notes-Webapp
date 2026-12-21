@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
+from sqlalchemy import delete
 from sqlmodel import select
 
 from app.authorization.context import CampaignContext
@@ -8,9 +9,9 @@ from app.authorization.enums import CampaignCapability
 from app.file_storage import (
     build_campaign_asset_url, build_character_asset_url, make_thumbnail, read_image_upload,
 )
-from app.models.api.gallery import GalleryEntry, GalleryRead, ImageParent
+from app.models.api.gallery import GalleryEntry, GalleryRead, ImageParent, LinkedMap
 from app.models.database import (
-    CharacterProfile, Episode, Faction, GalleryImage, Location, Person,
+    CampaignMap, CharacterProfile, Episode, Faction, GalleryImage, Location, MapLink, Person,
 )
 from app.services.campaign_changes import CampaignChangeService
 
@@ -101,7 +102,16 @@ class GalleryService:
                     character=character, can_delete=self._writable(character, resource_id),
                 )))
         images.extend(entry for _, _, entry in sorted(entries, reverse=True))
-        return GalleryRead(images=images, can_upload=can_upload)
+        maps = []
+        if kind is not None:
+            linked = self.db.exec(
+                select(CampaignMap).join(MapLink).where(
+                    CampaignMap.campaign_id == self.campaign_id,
+                    getattr(MapLink, f"{kind}_id") == parent_id,
+                ).order_by(CampaignMap.name, CampaignMap.id)
+            )
+            maps = [LinkedMap.model_validate(item, from_attributes=True) for item in linked]
+        return GalleryRead(images=images, can_upload=can_upload, maps=maps)
 
     def content(self, image_id: str, thumbnail: bool) -> tuple[bytes, str]:
         self.context.require(CampaignCapability.SHARED_RESOURCE_READ)
@@ -126,21 +136,30 @@ class GalleryService:
         self.db.add(attachment)
         self._commit(parent_id, "created")
 
-    def delete(self, image_id: str):
+    def stage_remove(self, image_id: str) -> tuple[GalleryImage, str, int]:
+        """Claim one attachment for deletion or promotion in the caller's transaction."""
         self.context.require(CampaignCapability.SHARED_RESOURCE_WRITE)
-        image = self.db.exec(select(GalleryImage).where(
+        condition = (
             GalleryImage.id == image_id, GalleryImage.campaign_id == self.campaign_id,
-        )).one_or_none()
+        )
+        image = self.db.exec(select(GalleryImage).where(*condition)).one_or_none()
         if image is None:
             raise HTTPException(404, "Image not found.")
-        for kind in PARENTS:
-            parent_id = getattr(image, f"{kind}_id")
-            if parent_id is not None:
-                if self._parent(kind, parent_id):
-                    self.context.require_character_write(parent_id)
-                self.db.delete(image)
-                self._commit(parent_id, "deleted")
-                return
+        kind = next(key for key in PARENTS if getattr(image, f"{key}_id") is not None)
+        parent_id = getattr(image, f"{kind}_id")
+        if self._parent(kind, parent_id):
+            self.context.require_character_write(parent_id)
+        if self.db.execute(delete(GalleryImage).where(*condition)).rowcount != 1:
+            raise HTTPException(409, "Image already removed.")
+        return image, kind, parent_id
+
+    def delete(self, image_id: str):
+        try:
+            _, _, parent_id = self.stage_remove(image_id)
+            self._commit(parent_id, "deleted")
+        except Exception:
+            self.db.rollback()
+            raise
 
     def _commit(self, parent_id: int, action: str):
         try:

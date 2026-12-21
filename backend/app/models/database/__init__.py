@@ -14,6 +14,7 @@ from .inventory_item import InventoryItem
 from .installation import Installation
 from .campaign_change import CampaignChange
 from .gallery import GalleryImage
+from .maps import CampaignMap, MapImage, MapLink
 from .issue_report import IssueReport
 
 __all__ = [
@@ -39,4 +40,7 @@ __all__ = [
     "CampaignChange",
     "IssueReport",
     "GalleryImage",
+    "CampaignMap",
+    "MapImage",
+    "MapLink",
 ]

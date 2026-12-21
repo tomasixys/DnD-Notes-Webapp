@@ -1,6 +1,6 @@
 from typing import Literal
 
-from sqlmodel import SQLModel
+from sqlmodel import Field, SQLModel
 
 
 ImageParent = Literal["session", "person", "location", "faction"]
@@ -16,7 +16,15 @@ class GalleryEntry(SQLModel):
     can_delete: bool = False
 
 
+class LinkedMap(SQLModel):
+    id: int
+    name: str
+    category: str
+    revision: int
+
+
 class GalleryRead(SQLModel):
+    maps: list[LinkedMap] = Field(default_factory=list)
     images: list[GalleryEntry]
     can_upload: bool
 
