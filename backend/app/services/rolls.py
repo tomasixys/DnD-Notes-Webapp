@@ -1,6 +1,6 @@
 from fastapi import HTTPException
 from scipy.stats import norm
-from sqlalchemy import or_
+from sqlalchemy import or_, text
 from sqlmodel import select
 
 from app.auth.models import User
@@ -12,10 +12,9 @@ from app.models.api import (
     RollContributorStats,
     RollMutationResponse,
 )
-from app.models.database import Episode, RollEntry
+from app.models.database import Episode, RollEntry, RollHistory
 from app.authorization.context import CampaignContext
 from app.concurrency import claim_revision
-from app.models.enums import ResourceType
 from app.services.campaign_changes import CampaignChangeService
 
 
@@ -67,6 +66,9 @@ class RollService:
         episode_id: int,
     ) -> list[RollEntry]:
         self._get_episode(episode_id)
+        return self._player_entries(episode_id)
+
+    def _player_entries(self, episode_id: int) -> list[RollEntry]:
         statement = (
             select(RollEntry)
             .where(
@@ -113,13 +115,16 @@ class RollService:
         self,
         episode_id: int,
     ) -> EpisodeRollStats:
-        episode = self._get_episode(episode_id)
-        rolls = [
-            entry.roll
-            for entry in self.get_entries_for_episode(
-                episode_id,
+        self._get_episode(episode_id)
+        # Read the revision first. Concurrent rolls must never give an older
+        # list a newer revision with which it could clear unseen entries.
+        revision = self.db.exec(
+            select(RollHistory.revision).where(
+                RollHistory.session_id == episode_id,
+                RollHistory.user_id == self.context.user.id,
             )
-        ]
+        ).one_or_none()
+        rolls = [entry.roll for entry in self._player_entries(episode_id)]
         return EpisodeRollStats(
             campaign_id=self.context.campaign_id,
             session_id=episode_id,
@@ -127,7 +132,7 @@ class RollService:
             rolls=rolls,
             average=self.calculate_average(rolls),
             roll_luck=self.calculate_luck(rolls),
-            revision=episode.revision,
+            revision=revision if revision is not None else 1,
             other_contributors=self._other_contributor_stats(
                 episode_id
             ),
@@ -190,25 +195,40 @@ class RollService:
             ),
         )
 
+    def _claim_history(self, episode_id: int, expected_revision: int | None) -> int:
+        self.context.require(CampaignCapability.SHARED_RESOURCE_WRITE)
+        self._get_episode(episode_id)
+        user_id = self.context.user.id
+        # A first write can race another tab. Both supported databases can
+        # insert the counter once without aborting the losing transaction.
+        self.db.execute(
+            text(
+                "INSERT INTO roll_history (session_id, user_id, revision, updated_at) "
+                "VALUES (:session_id, :user_id, 1, CURRENT_TIMESTAMP) "
+                "ON CONFLICT (session_id, user_id) DO NOTHING"
+            ),
+            {"session_id": episode_id, "user_id": user_id},
+        )
+        history = self.db.get_one(RollHistory, (episode_id, user_id))
+        return claim_revision(
+            self.db,
+            history,
+            expected_revision if expected_revision is not None else history.revision,
+            resource_type="rolls",
+        )
+
     def stage_create(
         self,
         roll_create: RollCreate,
         expected_revision: int | None = None,
     ) -> RollEntry:
-        self.context.require(CampaignCapability.SHARED_RESOURCE_WRITE)
-        episode = self._get_episode(roll_create.session_id)
-        claim_revision(
-            self.db,
-            episode,
-            expected_revision or episode.revision,
-            resource_type=ResourceType.EPISODE.value,
-        )
         if roll_create.roll < 1 or roll_create.roll > 20:
             raise HTTPException(
                 status_code=400,
                 detail="Roll must be between 1 and 20",
             )
 
+        revision = self._claim_history(roll_create.session_id, expected_revision)
         roll_entry = RollEntry(
             session_id=roll_create.session_id,
             user_id=self.context.user.id,
@@ -217,10 +237,10 @@ class RollService:
         self.db.add(roll_entry)
         self.db.flush()
         self.changes.stage_record(
-            ResourceType.EPISODE.value,
-            episode.id,
+            "rolls",
+            roll_create.session_id,
             action="updated",
-            revision=episode.revision,
+            revision=revision,
         )
         return roll_entry
 
@@ -248,23 +268,15 @@ class RollService:
         episode_id: int,
         expected_revision: int | None = None,
     ) -> None:
-        self.context.require(CampaignCapability.SHARED_RESOURCE_WRITE)
-        episode = self._get_episode(episode_id)
-        claim_revision(
-            self.db,
-            episode,
-            expected_revision or episode.revision,
-            resource_type=ResourceType.EPISODE.value,
-        )
-        entries = self.get_entries_for_episode(episode_id)
-        for entry in entries:
+        revision = self._claim_history(episode_id, expected_revision)
+        for entry in self._player_entries(episode_id):
             self.db.delete(entry)
         self.db.flush()
         self.changes.stage_record(
-            ResourceType.EPISODE.value,
-            episode.id,
+            "rolls",
+            episode_id,
             action="updated",
-            revision=episode.revision,
+            revision=revision,
         )
 
     def delete_for_episode(

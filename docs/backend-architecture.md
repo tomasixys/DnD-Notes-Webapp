@@ -213,6 +213,18 @@ statistics are scoped to that user. Session responses may additionally expose
 aggregate counts, averages, and luck for other contributors, but never their
 editable raw roll list.
 
+Each player has an independent revision per session. A missing `roll_history`
+row means revision 1, including for imported rolls. The first write creates
+the counter in the same transaction as the roll change. Clearing rolls keeps
+the counter so older requests still conflict. Roll changes emit `rolls`
+events and leave the shared session note's revision unchanged.
+
+Roll clients read `revision` from `GET /api/campaigns/{campaign_id}/rolls/sessions/{episode_id}`
+and send it as `expected_roll_revision` when adding or clearing rolls. Each
+successful write returns the next value in `session_stats.revision`.
+Session edits still use `expected_revision` from the note. The distinct query
+parameter prevents older clients from writing a roll revision back to a note.
+
 ## Campaign backups
 
 Campaign backup is an orchestration feature. `CampaignBackupService` owns

@@ -68,6 +68,21 @@ class MutationResponseContractTests(unittest.TestCase):
 
         self.assertGreater(checked_operations, 0)
 
+    def test_roll_writes_require_the_roll_revision(self):
+        base = "/api/campaigns/{campaign_id}/rolls"
+        for path, method in (
+            (base, "post"),
+            (base + "/sessions/{episode_id}", "delete"),
+        ):
+            with self.subTest(method=method):
+                operation = self.schema["paths"][path][method]
+                required = {
+                    param["name"]
+                    for param in operation["parameters"]
+                    if param["in"] == "query" and param["required"]
+                }
+                self.assertEqual({"expected_roll_revision"}, required)
+
     def test_domain_specific_mutation_envelopes_are_documented(self):
         paths = self.schema["paths"]
 

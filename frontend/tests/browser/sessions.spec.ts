@@ -22,6 +22,18 @@ test.beforeEach(async ({ page }) => {
     if (path === "/api/campaigns/1/sessions/2" && request.method() === "PUT") {
       return route.fulfill({ json: { ...second, ...request.postDataJSON(), revision: 8 } })
     }
+    const addRoll = path === "/api/campaigns/1/rolls" && request.method() === "POST"
+    const clear = path === "/api/campaigns/1/rolls/sessions/2" && request.method() === "DELETE"
+    if (addRoll || clear) {
+      return route.fulfill({ json: {
+        campaign_stats: fixtures["/api/campaigns/1/rolls/campaign-stats"],
+        session_stats: {
+          ...fixtures["/api/campaigns/1/rolls/sessions/2"],
+          revision: addRoll ? 5 : 6,
+          rolls: addRoll ? [request.postDataJSON().roll] : [],
+        },
+      } })
+    }
     if (!(path in fixtures)) return route.fallback()
     await route.fulfill({ json: fixtures[path as keyof typeof fixtures] })
   })
@@ -72,6 +84,28 @@ test("clicking Sessions again selects a real entry", async ({ page }) => {
   await page.getByRole("link", { name: "Sessions", exact: true }).click()
   await expect(page.locator("article h3")).toHaveText("Departure")
   await expect(page).toHaveURL(/\/sessions\/2\/notes$/)
+})
+
+test("adding and clearing rolls leaves the note revision alone", async ({ page }) => {
+  await page.goto("/sessions/2/rolls")
+  await page.getByLabel("Add d20 roll").fill("18")
+  const add = page.waitForRequest(request => request.method() === "POST")
+  await page.getByRole("button", { name: "Add roll" }).click()
+  expect((await add).url()).toMatch(/\/rolls\?expected_roll_revision=4$/)
+  await expect(page.locator(".roll-pill")).toHaveText("18")
+
+  const clear = page.waitForRequest(request => request.method() === "DELETE")
+  page.once("dialog", dialog => dialog.accept())
+  await page.getByRole("button", { name: "Delete your rolls" }).click()
+  expect((await clear).url()).toMatch(/\/rolls\/sessions\/2\?expected_roll_revision=5$/)
+  await expect(page.locator(".roll-pill")).toHaveCount(0)
+
+  await page.getByRole("link", { name: "Notes", exact: true }).click()
+  await page.getByRole("button", { name: "Edit" }).click()
+  await page.locator("main textarea").fill("Everyone made it")
+  const save = page.waitForRequest(request => request.method() === "PUT")
+  await page.getByRole("button", { name: "Update session" }).click()
+  expect((await save).url()).toMatch(/\/sessions\/2\?expected_revision=7$/)
 })
 
 test("a failed request and a missing session are distinct from an empty list", async ({ page }) => {

@@ -4,6 +4,7 @@ import unittest
 from uuid import uuid4
 
 from argon2 import PasswordHasher
+from fastapi import HTTPException
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -26,8 +27,11 @@ from app.migrations import (
     PORTABLE_HEAD_REVISION,
     run_database_migrations,
 )
+from app.models.api import EpisodeData, RollCreate
 from app.models.database import Campaign, Installation
-from tests.authorization_helpers import campaign_context
+from app.services.episodes import EpisodeService
+from app.services.rolls import RollService
+from tests.authorization_helpers import campaign_context, resolve_context
 
 
 TEST_DATABASE_URL_ENV = "DND_NOTES_TEST_POSTGRES_URL"
@@ -80,6 +84,7 @@ class PostgreSQLMigrationIntegrationTests(unittest.TestCase):
         self.assertIn("security_event", table_names)
         self.assertIn("campaign_invitation", table_names)
         self.assertIn("issue_report", table_names)
+        self.assertIn("roll_history", table_names)
         self.assertIn("alembic_version", table_names)
 
         with self.engine.begin() as connection:
@@ -97,6 +102,40 @@ class PostgreSQLMigrationIntegrationTests(unittest.TestCase):
             )
             db.commit()
             self.assertIsNotNone(db.get(Installation, 1))
+
+    def test_concurrent_first_roll_with_same_revision_has_one_winner(self):
+        with Session(self.engine) as db:
+            context = campaign_context(db, Campaign(name="Racing rolls"))
+            episode = EpisodeService(context).create(
+                EpisodeData(date="2026-07-23", title="Arrival")
+            )
+            campaign_id = context.campaign_id
+
+        barrier = threading.Barrier(2)
+        outcomes = []
+
+        def record_roll():
+            with Session(self.engine) as db:
+                rolls = RollService(resolve_context(db, campaign_id))
+                revision = rolls.get_episode_stats(episode.id).revision
+                barrier.wait(timeout=10)
+                try:
+                    rolls.create(RollCreate(session_id=episode.id, roll=9), revision)
+                    outcomes.append("created")
+                except HTTPException as error:
+                    outcomes.append(error.status_code)
+
+        threads = [threading.Thread(target=record_roll) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        self.assertCountEqual(["created", 409], outcomes)
+        with Session(self.engine) as db:
+            rolls = RollService(resolve_context(db, campaign_id))
+            stats = rolls.get_episode_stats(episode.id)
+            self.assertEqual([9], stats.rolls)
+            self.assertEqual(2, stats.revision)
 
     def test_activation_token_has_one_winner_under_concurrency(self):
         username_suffix = uuid4().hex

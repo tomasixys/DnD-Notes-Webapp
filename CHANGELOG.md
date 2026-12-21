@@ -28,6 +28,8 @@ and this changelog follows the structure described by
 - Rolls are now kept separate for each player account instead of being mixed
   together. Players see their own roll history and can compare it with
   read-only summary statistics from other players.
+- Adding or clearing rolls now requires `expected_roll_revision` from the
+  player's session roll statistics. Reload open tabs after upgrading.
 
 ### Fixed
 
@@ -36,6 +38,8 @@ and this changelog follows the structure described by
 - Session drafts stay with their original session across Notes and Rolls.
   Leaving an edited session or reloading the page prompts before discarding
   changes. Failed session loads no longer appear as empty campaigns.
+- Recording rolls no longer conflicts with another player's rolls or with
+  edits to shared session notes.
 - Scrolling past the end of a long resource list now continues scrolling the
   main page naturally.
 

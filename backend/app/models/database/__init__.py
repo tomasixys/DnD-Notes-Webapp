@@ -2,7 +2,7 @@ from .campaign import Campaign
 from .tag import Tag
 from .tag_assignment import TagAssignment
 from .episode import Episode
-from .roll_entry import RollEntry
+from .roll_entry import RollEntry, RollHistory
 from .person import Person
 from .location import Location
 from .faction import Faction
@@ -21,6 +21,7 @@ __all__ = [
     "TagAssignment",
     "Episode",
     "RollEntry",
+    "RollHistory",
     "Person",
     "Location",
     "Faction",
