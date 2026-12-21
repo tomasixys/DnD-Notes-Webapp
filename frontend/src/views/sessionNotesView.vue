@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmation } from "@/composables/useConfirmation"
 import { ref, watch } from "vue"
 
 import { DeleteAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
@@ -13,6 +14,7 @@ import type {
 } from "@/types/DataTransferObjects"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const confirmAction = useConfirmation()
 const { selectedCampaignId, adjustCampaignSessionCount } = useCampaignStore()
 const { canWriteSharedResources } = useCampaignAuthorization()
 const {
@@ -75,7 +77,7 @@ async function deleteSession() {
   const campaignId = selectedCampaignId.value
   const session = selectedSession.value
   if (!campaignId || !session || deleting.value) return
-  if (!window.confirm(`Delete “${session.title}” and all its rolls?`)) return
+  if (!await confirmAction("Delete session?", "Delete session", `Delete “${session.title}” and all its rolls?`)) return
   deleting.value = true
   try {
     const response = await DeleteAPI<DeleteResponseDto>(

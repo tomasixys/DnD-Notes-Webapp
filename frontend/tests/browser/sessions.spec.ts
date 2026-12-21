@@ -95,8 +95,8 @@ test("adding and clearing rolls leaves the note revision alone", async ({ page }
   await expect(page.locator(".roll-pill")).toHaveText("18")
 
   const clear = page.waitForRequest(request => request.method() === "DELETE")
-  page.once("dialog", dialog => dialog.accept())
   await page.getByRole("button", { name: "Delete your rolls" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete rolls" }).click()
   expect((await clear).url()).toMatch(/\/rolls\/sessions\/2\?expected_roll_revision=5$/)
   await expect(page.locator(".roll-pill")).toHaveCount(0)
 
@@ -170,11 +170,11 @@ test("the first session opens after saving and the last deletion returns to the 
   await page.getByRole("button", { name: "Save session" }).click()
   await expect(page).toHaveURL(/\/sessions\/1\/notes$/)
   await expect(page.locator("article h3")).toHaveText("Arrival")
-  page.once("dialog", dialog => dialog.dismiss())
   await page.getByRole("button", { name: "Delete" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
   await expect(page.locator("article h3")).toHaveText("Arrival")
-  page.once("dialog", dialog => dialog.accept())
   await page.getByRole("button", { name: "Delete" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete session" }).click()
   await expect(page).toHaveURL(/\/sessions\/notes$/)
   await expect(page.locator("article h3")).toHaveText("Add the first session")
 })

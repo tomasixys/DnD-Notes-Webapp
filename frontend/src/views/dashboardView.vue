@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { reactive, computed, ref, onBeforeMount } from "vue"
@@ -19,9 +20,10 @@ import {
 } from "@/apihelpers";
 import { useCampaignStore } from "@/stores/campaignStore";
 import { withExpectedRevision } from "@/utils/concurrency";
-import ConfirmationPopup from "../components/ConfirmationPopup.vue";
+
 
 import { useAuthStore } from "@/stores/authStore"
+const confirmAction = useConfirmation()
 const auth = useAuthStore()
 
 const {
@@ -62,7 +64,7 @@ const editingCampaignId = ref<number | null>(null)
 const newCampaignImageFile = ref<File | null>(null)
 const newCampaignBannerFile = ref<File | null>(null)
 
-const showDeleteCampaignPopup = ref(false)
+
 
 function campaignCan(
   campaign: CampaignsDto,
@@ -221,7 +223,8 @@ async function updateCampaign(campaignId: number) {
 async function deleteCampaign(campaignId: number) {
   requestError.value = ""
   const campaign = campaigns.value.find((entry) => entry.id === campaignId)
-  if (!campaign) return
+  if (!campaign || !campaignCan(campaign, "campaign.delete")) return
+  if (!await confirmAction("Delete campaign?", "Delete campaign", `Delete campaign “${campaign.name}” and all associated entries? This cannot be undone.`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `campaigns/${campaignId}`,
@@ -516,7 +519,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
               v-if="campaignCan(campaign, 'campaign.delete')"
               type="button"
               class="danger"
-              @click="showDeleteCampaignPopup = true; selectCampaign(campaign.id)"
+              @click="deleteCampaign(campaign.id)"
             >
               Delete
             </button>
@@ -551,19 +554,6 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
         </button>
       </div>
     </article>
-
-    <ConfirmationPopup
-      v-if="
-        showDeleteCampaignPopup
-        && selectedCampaign
-        && campaignCan(selectedCampaign, 'campaign.delete')
-      "
-      title="Delete campaign?"
-      :message="`Delete campaign ${selectedCampaign.name} and all associated entries? This cannot be undone.`"
-      confirm-text="Delete campaign"
-      @cancel="showDeleteCampaignPopup = false"
-      @confirm="deleteCampaign(selectedCampaign.id); showDeleteCampaignPopup = false"
-    />
 
   </section>
 </template>

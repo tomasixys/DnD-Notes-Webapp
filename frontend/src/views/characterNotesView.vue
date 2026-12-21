@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, reactive, ref, watch } from "vue"
@@ -31,6 +32,7 @@ import {
 } from "@/utils/resourceCollections"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const confirmAction = useConfirmation()
 const props = defineProps<{
   kind: "notes" | "backstory"
 }>()
@@ -279,7 +281,7 @@ async function updateEntry() {
 async function deleteEntry() {
   if (!selectedEntry.value) return
   const deletedId = selectedEntry.value.id
-  if (!window.confirm(`Delete ${singularTitle.value} “${selectedEntry.value.title}”?`)) return
+  if (!await confirmAction("Delete entry?", "Delete entry", `Delete ${singularTitle.value} “${selectedEntry.value.title}”?`)) return
   const response = await DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `${notesEndpoint()}/${deletedId}`,

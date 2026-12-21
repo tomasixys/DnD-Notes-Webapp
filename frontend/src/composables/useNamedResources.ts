@@ -1,3 +1,4 @@
+import { useConfirmation } from "@/composables/useConfirmation"
 import { computed, ref, shallowRef, watch } from "vue"
 
 import { DeleteAPI, GetAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
@@ -20,6 +21,7 @@ export function useNamedResources<T extends Entry>(options: {
   deletionWarning: (entry: T) => string
   afterDelete?: (entry: T) => void
 }) {
+  const confirmAction = useConfirmation()
   const { selectedCampaignId } = useCampaignStore()
   const entries = shallowRef<T[]>([])
   const viewMode = ref(ViewModes.Details)
@@ -115,7 +117,7 @@ export function useNamedResources<T extends Entry>(options: {
   async function remove() {
     const current = selectedEntry.value
     if (!current || saving.value || current.campaignId !== selectedCampaignId.value) return
-    if (!window.confirm(options.deletionWarning(current))) return
+    if (!await confirmAction("Delete entry?", "Delete entry", options.deletionWarning(current))) return
     const base = endpoint.value
     saving.value = true
     try {

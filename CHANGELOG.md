@@ -20,6 +20,8 @@ and this changelog follows the structure described by
 
 ### Changed
 
+- Destructive actions now use a shared confirmation dialog. Dialogs support
+  Escape, keep focus inside and return it to the previous control on dismissal.
 - The header keeps the account button in reach on smaller screens. A compact
   menu replaces the scrolling links, and phone users can expand search on demand.
   Section tabs stay visible while browsing.

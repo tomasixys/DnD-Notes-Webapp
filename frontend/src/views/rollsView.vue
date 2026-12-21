@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmation } from "@/composables/useConfirmation"
 import { ref, watch } from "vue"
 
 import {
@@ -18,6 +19,7 @@ import type {
   SessionRollDto,
 } from "@/types/DataTransferObjects"
 
+const confirmAction = useConfirmation()
 const { selectedCampaignId } = useCampaignStore()
 const {
   selectedSession,
@@ -81,7 +83,7 @@ async function saveRolls(action: "add" | "clear") {
   if (action === "add" && (!Number.isInteger(roll) || roll < 1 || roll > 20)) return
   if (action === "clear") {
     if (!history.rolls.length) return
-    if (!window.confirm("Delete all your rolls for this session?")) return
+    if (!await confirmAction("Delete rolls?", "Delete rolls", "Delete all your rolls for this session?")) return
   }
 
   const endpoint = `campaigns/${campaignId}/rolls`

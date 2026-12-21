@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmation } from "@/composables/useConfirmation"
 import { computed, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import {
@@ -17,6 +18,7 @@ import type {
   SessionMutationDto,
 } from "@/types/DataTransferObjects"
 
+const confirmAction = useConfirmation()
 const router = useRouter()
 const auth = useAuthStore()
 const users = ref<AdminUserDto[]>([])
@@ -131,7 +133,7 @@ async function issuePasswordReset(user: AdminUserDto) {
 }
 
 async function deleteUser(user: AdminUserDto) {
-  if (!window.confirm(
+  if (!await confirmAction("Delete account?", "Delete account",
     `Delete ${user.username}? Their campaigns will be preserved for recovery.`,
   )) return
   const response = await DeleteAPI<AccountMutationDto>(
@@ -148,7 +150,7 @@ async function deleteUser(user: AdminUserDto) {
 async function revokeAllSessions() {
   const auditReason = requireReason()
   if (!auditReason) return
-  if (!window.confirm(
+  if (!await confirmAction("Revoke sessions?", "Revoke sessions",
     "Revoke every active session? You will also be signed out.",
   )) return
   const response = await PostAPI<SessionMutationDto>(

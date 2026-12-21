@@ -1,56 +1,73 @@
 <script setup lang="ts">
-defineProps<{
-  title?: string
-}>()
+import { onBeforeUnmount, onMounted, ref, useId } from "vue"
 
-const emit = defineEmits<{
-  close: []
-}>()
+defineProps<{ title: string }>()
+const emit = defineEmits<{ close: [] }>()
+const dialog = ref<HTMLDialogElement | null>(null)
+const titleId = useId()
+const bodyId = useId()
+let opener: HTMLElement | null = null
+const pressedOutside = ref(false)
+
+onMounted(() => {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  dialog.value?.showModal()
+})
+
+onBeforeUnmount(() => {
+  dialog.value?.close()
+  if (opener?.isConnected && document.activeElement !== opener) opener.focus()
+})
 </script>
 
 <template>
   <Teleport to="body">
-    <div class="popup-backdrop" @click.self="emit('close')">
+    <dialog
+      ref="dialog"
+      :aria-labelledby="titleId"
+      :aria-describedby="bodyId"
+      @cancel.prevent="emit('close')"
+      @pointerdown="pressedOutside = $event.target === dialog"
+      @click.self="pressedOutside && emit('close')"
+    >
       <article class="popup-panel">
-        <header v-if="title || $slots.header" class="popup-header">
-          <slot name="header">
-            <h3>{{ title }}</h3>
-          </slot>
+        <header :id="titleId">
+          <slot name="header"><h3>{{ title }}</h3></slot>
         </header>
-
-        <section class="popup-body">
+        <section :id="bodyId" class="popup-body">
           <slot />
         </section>
-
-        <footer v-if="$slots.footer" class="popup-footer">
+        <footer v-if="$slots.footer">
           <slot name="footer" />
         </footer>
       </article>
-    </div>
+    </dialog>
   </Teleport>
 </template>
 
 <style scoped>
-.popup-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgba(0, 0, 0, 0.65);
-}
-
-.popup-panel {
-  width: min(100%, 32rem);
-  padding: 1.5rem;
+dialog {
+  width: min(calc(100% - 2rem), 32rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  padding: 0;
+  color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: 1rem;
   background: var(--color-bg-panel);
   box-shadow: var(--shadow-soft);
 }
 
-.popup-header h3 {
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.popup-panel {
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+h3 {
   margin: 0;
   font-size: 1.4rem;
 }
@@ -59,16 +76,16 @@ const emit = defineEmits<{
   margin-top: 1rem;
 }
 
-.popup-body p {
+:slotted(p) {
   margin: 0;
-  color: var(--color-text-muted);
   line-height: 1.5;
 }
 
-.popup-footer {
+footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.75rem;
   margin-top: 1.5rem;
 }
-</style> 
+</style>

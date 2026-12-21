@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import ConfirmationPopup from "@/components/ConfirmationPopup.vue"
+import { answerConfirmation, pendingConfirmation } from "@/composables/useConfirmation"
+import { computed, watch } from "vue"
 import { RouterView, useRoute } from "vue-router"
 import AppHeader from "@/components/AppHeader.vue"
 import ConcurrencyNotice from "@/components/ConcurrencyNotice.vue"
@@ -7,6 +9,7 @@ import { useConcurrencyStore } from "@/stores/concurrencyStore"
 import { useAppRefresh } from "@/composables/useAppRefresh"
 
 const route = useRoute()
+watch(() => route.fullPath, () => answerConfirmation(false), { flush: "sync" })
 const concurrency = useConcurrencyStore()
 const { refreshCurrentView, refreshFailed } = useAppRefresh()
 
@@ -20,6 +23,14 @@ const isAccountPage = computed(() => route.meta.accountPage === true)
 
   <div v-else id="app-shell">
     <AppHeader />
+    <ConfirmationPopup
+      v-if="pendingConfirmation"
+      :title="pendingConfirmation.title"
+      :message="pendingConfirmation.message"
+      :confirm-text="pendingConfirmation.confirmText"
+      @cancel="answerConfirmation(false)"
+      @confirm="answerConfirmation(true)"
+    />
 
     <ConcurrencyNotice
       v-if="concurrency.hasNotice.value && !isAccountPage"

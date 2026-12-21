@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, onBeforeUnmount, reactive, ref } from "vue"
@@ -28,6 +29,7 @@ import type {
 } from "@/types/DataTransferObjects"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const confirmAction = useConfirmation()
 const router = useRouter()
 const {
   selectedCampaignId,
@@ -285,7 +287,7 @@ async function activateCharacter() {
 
 async function removePortrait() {
   if (!selectedCampaignId.value || !character.value) return
-  if (!window.confirm(`Remove the portrait for “${character.value.person.name}”?`)) return
+  if (!await confirmAction("Remove portrait?", "Remove portrait", `Remove the portrait for “${character.value.person.name}”?`)) return
   const response = await DeleteAPI<CharacterDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}/image`,
