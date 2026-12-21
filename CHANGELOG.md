@@ -33,6 +33,8 @@ and this changelog follows the structure described by
 
 ### Fixed
 
+- Deleted accounts no longer appear in the administration user list.
+  When someone reuses a deleted username, only the new account appears.
 - SQLite upgrades preserve existing rolls when removing session numbers.
   Startup also repairs the missing issue reports table on affected upgrades.
 - Session drafts stay with their original session across Notes and Rolls.

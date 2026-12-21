@@ -12,12 +12,14 @@ from app.auth.accounts import (
     account_token_digest,
 )
 from app.auth.administration import IdentityAdminService
+from app.auth.admin_operations import IdentityAdminOperationsService
 from app.auth.enums import SecurityEventType, UserStatus
 from app.auth.models import (
     AccountToken,
     AuthSession,
     PasswordCredential,
     SecurityEvent,
+    User,
 )
 from app.auth.throttling import LoginThrottleService, source_digest
 
@@ -205,6 +207,32 @@ class AccountLifecycleTests(unittest.TestCase):
                     "other-player",
                     lifetime_minutes=5,
                 )
+
+    def test_reusing_deleted_username_lists_only_the_new_account(self):
+        with Session(self.engine) as db:
+            admin = self._admin(db)
+            admin_id = admin.id
+            service = AccountLifecycleService(db, password_hasher=test_hasher())
+            first = service.invite_user(admin, lifetime_minutes=60)
+            original = service.activate(first.token, PASSWORD, username="Player")
+            original_id = original.id
+            service.delete_user(admin, original_id)
+            invitation = service.invite_user(admin, lifetime_minutes=60)
+
+        with Session(self.engine) as db:
+            service = AccountLifecycleService(db, password_hasher=test_hasher())
+            replacement = service.activate(
+                invitation.token, NEW_PASSWORD, username="Player"
+            )
+            self.assertNotEqual(original_id, replacement.id)
+            self.assertEqual(UserStatus.ACTIVE, replacement.status)
+            admin = db.get_one(User, admin_id)
+            rows = IdentityAdminOperationsService(db, admin).list_users()
+            self.assertNotIn(original_id, [user.id for user, _, _ in rows])
+            self.assertEqual(
+                [replacement.id],
+                [user.id for user, _, _ in rows if user.username == "Player"],
+            )
 
     def test_deletion_tombstones_user_and_removes_credentials(self):
         generated = iter((

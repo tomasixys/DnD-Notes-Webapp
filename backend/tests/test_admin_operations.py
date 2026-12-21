@@ -5,12 +5,13 @@ from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.auth.accounts import AccountLifecycleService
 from app.auth.admin_operations import (
     IdentityAdminOperationsError,
     IdentityAdminOperationsService,
 )
 from app.auth.enums import SystemRole, UserStatus
-from app.auth.models import AuthSession, SecurityEvent
+from app.auth.models import AuthSession, SecurityEvent, User
 from app.auth.sessions import AuthSessionService
 from app.authorization.enums import CampaignRole
 from app.authorization.models import CampaignMembership
@@ -98,6 +99,21 @@ class IdentityAdminOperationsTests(unittest.TestCase):
             member_row = next(row for row in rows if row[0].id == member.id)
             self.assertEqual(1, member_row[1])
             self.assertEqual(1, member_row[2])
+
+    def test_deleted_user_is_retained_but_hidden_from_admin_list(self):
+        with Session(self.engine) as db:
+            admin = create_user(db, role=SystemRole.ADMIN)
+            pending = create_user(db, status=UserStatus.PENDING)
+            suspended = create_user(db, status=UserStatus.SUSPENDED)
+            deleted_id = create_user(db).id
+            AccountLifecycleService(db).delete_user(admin, deleted_id)
+
+            rows = IdentityAdminOperationsService(db, admin).list_users()
+            self.assertCountEqual(
+                [admin.id, pending.id, suspended.id],
+                [user.id for user, _, _ in rows],
+            )
+            self.assertEqual(UserStatus.DELETED, db.get_one(User, deleted_id).status)
 
     def test_suspending_user_revokes_sessions_and_is_audited(self):
         with Session(self.engine) as db:
