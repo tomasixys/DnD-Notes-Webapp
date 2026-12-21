@@ -28,9 +28,40 @@ and this changelog follows the structure described by
 - Rolls are now kept separate for each player account instead of being mixed
   together. Players see their own roll history and can compare it with
   read-only summary statistics from other players.
+- Adding or clearing rolls now requires `expected_roll_revision` from the
+  player's session roll statistics. Reload open tabs after upgrading.
+
+### Security
+
+- Updated Vite, semver and source-map-js to address security issues in
+  the frontend development and build tools.
+- Updated AnyIO to 4.14.2 and Pillow to 13.0.0 to address known
+  vulnerabilities in both libraries.
 
 ### Fixed
 
+- Inventory warns before leaving unsaved item or purse changes and rejects
+  invalid coin amounts before updating balances.
+- Reduced database queries when loading people, places, factions, sessions
+  and campaign search results.
+- File uploads and backup downloads now have a longer timeout. Interrupted
+  downloads report an error without saving an incomplete file.
+- People, locations and factions now report failed requests and support retrying loads.
+- Unsaved campaign, character and world edits prompt before navigation.
+- Added confirmation before deleting people, locations, factions, character
+  notes and portraits, or removing members and transferring ownership.
+- Deleted accounts no longer appear in the administration user list.
+  When someone reuses a deleted username, only the new account appears.
+- SQLite upgrades preserve existing rolls when removing session numbers.
+  Startup also repairs the missing issue reports table on affected upgrades.
+- Session drafts stay with their original session across Notes and Rolls.
+  Leaving an edited session or reloading the page prompts before discarding
+  changes. Failed session loads no longer appear as empty campaigns.
+- Recording rolls no longer conflicts with another player's rolls or with
+  edits to shared session notes.
+- Only campaign owners can select an existing People entry when creating
+  a character.
+- Corrected a garbled separator in character note and backstory search results.
 - Scrolling past the end of a long resource list now continues scrolling the
   main page naturally.
 

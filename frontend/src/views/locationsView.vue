@@ -1,63 +1,12 @@
 <script setup lang="ts">
-import { useResourceEditor } from "@/composables/useResourceEditor"
-import { reactive, ref, onBeforeMount } from "vue"
-import {
-  DeleteAPI,
-  GetAPI,
-  isApiFailure,
-  PostAPI,
-  PutAPI,
-} from "@/apihelpers";
-import { useCampaignStore } from "@/stores/campaignStore";
-import { ViewModes } from "@/types/viewTypes"
-import type {
-  DeleteResponseDto,
-  LocationDataDto,
-  LocationDto,
-} from "@/types/DataTransferObjects"
-import { useRouteEntrySelection } from "@/composables/useRouteEntrySelection"
-import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
-import {
-  compareByName,
-  removeById,
-  upsertById,
-} from "@/utils/resourceCollections"
+import { reactive } from "vue"
 import ResourceTag from "@/components/ResourceTag.vue"
-import { withExpectedRevision } from "@/utils/concurrency"
+import { useNamedResources } from "@/composables/useNamedResources"
+import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
+import type { LocationDto, LocationDataDto } from "@/types/DataTransferObjects"
+import { ViewModes } from "@/types/viewTypes"
 
-
-const viewMode = ref<ViewModes>(ViewModes.Details)
-const locations = ref<LocationDto[]>([])
 const { canWriteSharedResources } = useCampaignAuthorization()
-
-const {
-  entryIdFromUrl,
-  selectedEntry,
-  openEntry,
-  ensureDefaultEntry,
-  replaceWithFirstEntry,
-} = useRouteEntrySelection({
-  entries: locations,
-  routeName: "Locations",
-  onRouteEntryChange: () => {
-    viewMode.value = ViewModes.Details
-  },
-})
-
-const {
-  campaigns,
-  selectedCampaignId,
-  selectedCampaign,
-  hasSelectedCampaign,
-  setCampaigns,
-  selectCampaign,
-  clearSelectedCampaign,
-} = useCampaignStore()
-
-onBeforeMount(async () => {
-  await fetchLocations()
-  await ensureDefaultEntry()
-})
 
 const locationForm = reactive({
   name: "",
@@ -65,6 +14,23 @@ const locationForm = reactive({
   parentLocation: "",
   description: "",
   tags: "",
+})
+
+const {
+  entries: locations, selectedEntry, entryIdFromUrl, viewMode, openEntry,
+  load, loading, loadFailed, error, saving, save, remove, canDiscard,
+} = useNamedResources<LocationDto>({
+  routeName: "Locations",
+  resourceType: "location",
+  form: locationForm,
+  payload: (): LocationDataDto => ({
+    name: locationForm.name.trim(),
+    type: locationForm.type.trim(),
+    parentLocation: locationForm.parentLocation.trim(),
+    description: locationForm.description.trim(),
+    tags: parseTags(locationForm.tags),
+  }),
+  deletionWarning: entry => `Delete location “${entry.name}”?`,
 })
 
 function resetLocationForm() {
@@ -76,6 +42,7 @@ function resetLocationForm() {
 }
 
 function showAddLocationForm() {
+  if (saving.value || viewMode.value === ViewModes.Create || !canDiscard()) return
   resetLocationForm()
   viewMode.value = ViewModes.Create
 }
@@ -106,118 +73,6 @@ function parseTags(tags: string) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 }
-
-async function fetchLocations() {
-  if (!selectedCampaignId.value) {
-    console.error("No campaign selected. Cannot fetch locations.")
-    return
-  }
-  const response = await GetAPI<LocationDto[]>(
-    `campaigns/${selectedCampaignId.value}/locations`,
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to fetch locations:", response.error)
-    return
-  }
-  if (!Array.isArray(response)) {
-    console.error("Failed to fetch locations: Response is not an array")
-    return
-  }
-  locations.value = response
-}
-
-async function createLocation() {
-  const name = locationForm.name.trim()
-  if (!name || !selectedCampaignId.value) return
-
-  const location: LocationDataDto = {
-    name: name,
-    type: locationForm.type.trim(),
-    parentLocation: locationForm.parentLocation.trim(),
-    description: locationForm.description.trim(),
-    tags: parseTags(locationForm.tags),
-  }
-
-  const response = await PostAPI<LocationDto>(
-    `campaigns/${selectedCampaignId.value}/locations`,
-    location,
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to create location:", response.error)
-    return
-  }
-  const createdLocation = response
-
-  locations.value = upsertById(
-    locations.value,
-    createdLocation,
-    compareByName,
-  )
-
-  resetLocationForm()
-  await openEntry(createdLocation.id)
-}
-
-async function updateLocation() {
-  const name = locationForm.name.trim()
-  if (!name || !selectedEntry.value || !selectedCampaignId.value) return
-
-  const location: LocationDataDto = {
-    name: name,
-    type: locationForm.type.trim(),
-    parentLocation: locationForm.parentLocation.trim(),
-    description: locationForm.description.trim(),
-    tags: parseTags(locationForm.tags),
-  }
-  const locationId = selectedEntry.value.id
-  const response = await PutAPI<LocationDto>(
-    withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/locations/${locationId}`,
-      selectedEntry.value.revision,
-    ),
-    location,
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to update location:", response.error)
-    return
-  }
-  const updatedLocation = response
-  locations.value = upsertById(
-    locations.value,
-    updatedLocation,
-    compareByName,
-  )
-  resetLocationForm()
-  await openEntry(locationId)
-}
-
-async function deleteLocation() {
-  if (!selectedCampaignId.value || !selectedEntry.value) return
-
-  const response = await DeleteAPI<DeleteResponseDto>(
-    withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/locations/${selectedEntry.value.id}`,
-      selectedEntry.value.revision,
-    ),
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to delete location:", response.error)
-    return
-  }
-  locations.value = removeById(
-    locations.value,
-    response.deletedId,
-  )
-  await replaceWithFirstEntry()
-}
-
-
-useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewModes.Edit || viewMode.value === ViewModes.Create) ? [{
-  campaignId: selectedCampaignId.value,
-  resourceType: "location",
-  resourceId: viewMode.value === ViewModes.Edit ? selectedEntry.value?.id ?? null : null,
-  revision: selectedEntry.value?.revision,
-}] : [])
 </script>
 
 <template>
@@ -231,13 +86,20 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
       <button
         v-if="canWriteSharedResources"
         type="button"
+        :disabled="loading || loadFailed || saving || viewMode === ViewModes.Create"
         @click="showAddLocationForm"
       >
         Add location
       </button>
     </header>
 
-    <div class="resource-layout">
+    <p v-if="error" role="alert" class="form-error">{{ error }}</p>
+    <p v-if="loading" role="status">Loading locations…</p>
+    <div v-else-if="loadFailed" role="alert">
+      Could not load locations.
+      <button type="button" @click="load">Retry</button>
+    </div>
+    <div v-else class="resource-layout" :inert="saving">
       <aside class="resource-list-panel">
         <div class="resource-list-header">
           <h3>Location list</h3>
@@ -297,7 +159,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
 
           <form
             class="resource-form"
-            @submit.prevent="viewMode === ViewModes.Create ? createLocation() : updateLocation()"
+            @submit.prevent="save"
           >
             <label>
               Name
@@ -383,7 +245,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
               <button
                 type="button"
                 class="danger"
-                @click="deleteLocation"
+                @click="remove"
               >
                 Delete
               </button>
@@ -435,6 +297,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
           </div>
         </template>
 
+        <p v-else-if="entryIdFromUrl" role="alert">This location is unavailable in this campaign.</p>
         <template v-else>
           <p class="empty-text">
             Select a location from the list or add a new one.

@@ -253,3 +253,33 @@ test('account notifications combine live counts with per-user seen changes', asy
   notificationStore.markSystemRoleSeen()
   assert.equal(notificationStore.notificationCount.value, 3)
 })
+
+test('file transfers have a separate deadline and interrupted bodies return failures', async () => {
+  const api = await server.ssrLoadModule('/src/apihelpers.ts')
+  const deadlines = []
+  const originalTimeout = AbortSignal.timeout
+  try {
+    AbortSignal.timeout = milliseconds => {
+      deadlines.push(milliseconds)
+      return new AbortController().signal
+    }
+    globalThis.fetch = async () => new Response('{}')
+    await api.GetAPI('campaigns')
+    await api.PostFormDataAPI('campaigns/backup/import', new FormData())
+    const timeout = new DOMException('Timed out', 'TimeoutError')
+    globalThis.fetch = async () => ({
+      ok: true,
+      text: async () => { throw timeout },
+      blob: async () => { throw timeout },
+    })
+    const download = await api.DownloadAPI('campaigns/1/backup/export')
+    const read = await api.GetAPI('campaigns')
+    assert.deepEqual(deadlines, [15000, 300000, 300000, 15000])
+    for (const result of [download, read]) {
+      assert.equal(result.success, false)
+      assert.match(result.message, /timed out/)
+    }
+  } finally {
+    AbortSignal.timeout = originalTimeout
+  }
+})

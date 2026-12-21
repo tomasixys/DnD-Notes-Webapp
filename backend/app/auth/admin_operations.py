@@ -25,7 +25,11 @@ class IdentityAdminOperationsService:
 
     def list_users(self) -> list[tuple[User, int, int]]:
         self._require_admin()
-        users = self.db.exec(select(User).order_by(User.username)).all()
+        users = self.db.exec(
+            select(User)
+            .where(User.status != UserStatus.DELETED)
+            .order_by(User.username)
+        ).all()
         return [
             (
                 user,

@@ -33,6 +33,32 @@ def _to_tag_read(
     )
 
 
+def get_assigned_tags(
+    db: Session,
+    campaign_id: int,
+    owner_type: ResourceType,
+    owner_ids: list[int],
+) -> list[tuple[int, ResourceTagRead]]:
+    """Read associations and named relationships for a page of owners."""
+    model = resource_model(owner_type)
+    statement = (
+        select(TagAssignment.owner_id, Tag, TagAssignment.relationship_type)
+        .join_from(TagAssignment, Tag, Tag.id == TagAssignment.tag_id)
+        .join_from(TagAssignment, model, model.id == TagAssignment.owner_id)
+        .where(
+            model.campaign_id == campaign_id,
+            Tag.campaign_id == campaign_id,
+            TagAssignment.owner_type == owner_type.value,
+            TagAssignment.owner_id.in_(owner_ids),
+        )
+        .order_by(Tag.reference_type, Tag.normalized_label, Tag.id)
+    )
+    return [
+        (owner_id, _to_tag_read(tag, relationship))
+        for owner_id, tag, relationship in db.exec(statement)
+    ]
+
+
 def get_resource_tags(
     db: Session,
     owner_type: ResourceType,
@@ -99,11 +125,24 @@ def get_resources_referencing_tag(
     owner_type: ResourceType,
     relationship_type: RelationshipType,
 ) -> list[ResourceTagRead]:
+    return get_references_by_target(
+        db, campaign_id, target_type, [target_id], owner_type, relationship_type
+    )[target_id]
+
+
+def get_references_by_target(
+    db: Session,
+    campaign_id: int,
+    target_type: ResourceType,
+    target_ids: list[int],
+    owner_type: ResourceType,
+    relationship_type: RelationshipType,
+) -> dict[int, list[ResourceTagRead]]:
     model = resource_model(owner_type)
     statement = (
-        select(model)
-        .join(
-            TagAssignment,
+        select(Tag.reference_id, model)
+        .join_from(
+            model, TagAssignment,
             and_(
                 TagAssignment.owner_type == owner_type.value,
                 TagAssignment.owner_id == model.id,
@@ -112,22 +151,23 @@ def get_resources_referencing_tag(
         .join(Tag, Tag.id == TagAssignment.tag_id)
         .where(model.campaign_id == campaign_id)
         .where(Tag.reference_type == target_type.value)
-        .where(Tag.reference_id == target_id)
+        .where(Tag.campaign_id == campaign_id)
+        .where(Tag.reference_id.in_(target_ids))
         .where(TagAssignment.relationship_type == relationship_type.value)
         .order_by(model.name)
     )
 
-    return [
-        ResourceTagRead(
+    references = {target_id: [] for target_id in target_ids}
+    for target_id, owner in db.exec(statement):
+        references[target_id].append(ResourceTagRead(
             value=f"{owner_type.value}:{canonical_label(owner_type, owner)}",
             label=canonical_label(owner_type, owner),
             reference_type=owner_type,
             reference_id=owner.id,
             relationship_type=relationship_type,
             resolution_state=TagResolutionState.RESOLVED,
-        )
-        for owner in db.exec(statement).all()
-    ]
+        ))
+    return references
 
 
 def get_tag_matching_owner_ids(

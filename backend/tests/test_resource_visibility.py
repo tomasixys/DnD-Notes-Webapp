@@ -247,6 +247,13 @@ class ResourceVisibilityTests(unittest.TestCase):
                 db.get(Person, public_person.id)
             )
             self.assertEqual([], public_read.tags)
+            visible_people = {p.id: p for p in PersonService(owner).list_reads()}
+            self.assertEqual([], visible_people[public_person.id].tags)
+            member_people = {p.id: p for p in PersonService(member).list_reads()}
+            self.assertEqual(
+                [note.id],
+                [tag.reference_id for tag in member_people[public_person.id].tags],
+            )
 
             member_search = SearchService(member).search(
                 SearchQueryDto(

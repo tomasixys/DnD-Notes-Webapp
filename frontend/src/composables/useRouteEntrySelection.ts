@@ -76,7 +76,6 @@ export function useRouteEntrySelection<T extends EntryWithId>({
     replace = false,
   ) {
     if (entryIdFromUrl.value === entryId) {
-      onRouteEntryChange?.()
       return
     }
 

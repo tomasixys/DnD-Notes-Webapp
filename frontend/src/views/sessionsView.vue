@@ -4,6 +4,7 @@ import { RouterView, useRoute, useRouter } from "vue-router"
 
 import { GetAPI, isApiFailure } from "@/apihelpers"
 import { sessionContextKey } from "@/composables/useSessionContext"
+import { useSessionDraft } from "@/composables/useSessionDraft"
 import { useCampaignStore } from "@/stores/campaignStore"
 import type { SessionListItemDto } from "@/types/DataTransferObjects"
 import {
@@ -17,7 +18,9 @@ const router = useRouter()
 const { selectedCampaignId } = useCampaignStore()
 
 const sessions = ref<SessionListItemDto[]>([])
-const selectionRevision = ref(0)
+const loading = ref(false)
+const loadFailed = ref(false)
+let loadGeneration = 0
 
 const selectedSessionId = computed(() => {
   const rawValue = Array.isArray(route.params.id)
@@ -43,23 +46,20 @@ function childRouteName() {
   return route.name === "SessionRolls" ? "SessionRolls" : "SessionNotes"
 }
 
-function routeParams(sessionId: number | "" = "") {
-  return sessionId === "" ? {} : { id: sessionId }
-}
-
 async function loadSessions() {
+  const generation = ++loadGeneration
   sessions.value = []
+  loadFailed.value = false
+  loading.value = !!selectedCampaignId.value
   if (!selectedCampaignId.value) return
 
   const response = await GetAPI<SessionListItemDto[]>(
     `campaigns/${selectedCampaignId.value}/sessions`,
   )
-  if (isApiFailure(response)) {
-    console.error("Failed to fetch sessions:", response.error)
-    return
-  }
-  if (!Array.isArray(response)) {
-    console.error("Failed to fetch sessions: Response is not an array")
+  if (generation !== loadGeneration) return
+  loading.value = false
+  if (isApiFailure(response) || !Array.isArray(response)) {
+    loadFailed.value = true
     return
   }
   sessions.value = [...response].sort(compareByDateDescending)
@@ -78,52 +78,39 @@ function removeSession(sessionId: number) {
 }
 
 async function openSession(sessionId: number, replace = false) {
-  selectionRevision.value += 1
   if (selectedSessionId.value === sessionId) return
 
   const destination = {
     name: childRouteName(),
-    params: routeParams(sessionId),
+    params: { id: sessionId },
   }
   if (replace) await router.replace(destination)
   else await router.push(destination)
 }
 
-async function ensureDefaultSession() {
-  if (selectedSessionId.value !== null || sessions.value.length === 0) return
-  await openSession(sessions.value[0].id, true)
-}
-
 async function replaceWithFirstSession() {
-  const firstSession = sessions.value[0]
-  selectionRevision.value += 1
+  if (route.name !== "SessionNotes" && route.name !== "SessionRolls") return
   await router.replace({
     name: childRouteName(),
-    params: routeParams(firstSession?.id ?? ""),
+    params: { id: sessions.value[0]?.id ?? "" },
   })
 }
 
 provide(sessionContextKey, {
-  sessions,
+  ...useSessionDraft(selectedSessionId),
   selectedSession,
   selectedSessionNumber,
-  selectedSessionId,
-  selectionRevision,
-  loadSessions,
   upsertSession,
   removeSession,
   openSession,
   replaceWithFirstSession,
 })
 
-watch(
-  selectedCampaignId,
-  async () => {
-    await loadSessions()
-    await ensureDefaultSession()
-  },
-  { immediate: true },
-)
+watch(selectedCampaignId, loadSessions, { immediate: true })
+watch([selectedSessionId, sessions], ([id, list]) => {
+  if (route.name !== "SessionNotes" && route.name !== "SessionRolls") return
+  if (id === null && list.length) void openSession(list[0].id, true)
+})
 </script>
 
 <template>
@@ -139,7 +126,12 @@ watch(
       </div>
     </header>
 
-    <div class="resource-layout">
+    <p v-if="loading" role="status">Loading sessions…</p>
+    <div v-else-if="loadFailed" role="alert">
+      Could not load sessions.
+      <button type="button" @click="loadSessions">Retry</button>
+    </div>
+    <div v-else class="resource-layout">
       <aside class="resource-list-panel">
         <div class="resource-list-header">
           <h3>Session list</h3>
@@ -168,7 +160,10 @@ watch(
         </p>
       </aside>
 
-      <RouterView />
+      <p v-if="selectedSessionId !== null && !selectedSession" role="alert">
+        This session is unavailable in the selected campaign.
+      </p>
+      <RouterView v-else />
     </div>
   </section>
 </template>

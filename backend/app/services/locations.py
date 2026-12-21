@@ -13,7 +13,7 @@ from app.models.api import (
 from app.models.database import Location
 from app.models.enums import RelationshipType, ResourceType
 from app.authorization.context import CampaignContext
-from app.services.tags import TagService
+from app.services.tags import ResourceTags, TagService
 from app.concurrency import claim_revision
 from app.services.campaign_changes import CampaignChangeService
 
@@ -26,6 +26,23 @@ class LocationService:
         self.changes = CampaignChangeService(context)
 
     def to_read(self, location: Location) -> LocationRead:
+        if location.campaign_id != self.context.campaign_id:
+            raise HTTPException(status_code=404, detail="Location not found")
+        links = self.tags.read_many(
+            ResourceType.LOCATION, [location.id], people_relationship=RelationshipType.LOCATED_IN
+        )
+        return self._serialize(location, links[location.id])
+
+    def list_reads(self) -> list[LocationRead]:
+        rows = self.list()
+        links = self.tags.read_many(
+            ResourceType.LOCATION, [row.id for row in rows],
+            people_relationship=RelationshipType.LOCATED_IN,
+        )
+        return [self._serialize(row, links[row.id]) for row in rows]
+
+    @staticmethod
+    def _serialize(location: Location, links: ResourceTags) -> LocationRead:
         return LocationRead(
             revision=location.revision,
             updated_at=location.updated_at,
@@ -33,22 +50,10 @@ class LocationService:
             campaign_id=location.campaign_id,
             name=location.name,
             type=location.type,
-            parent_location=self.tags.get_relationship(
-                ResourceType.LOCATION,
-                location.id,
-                RelationshipType.PART_OF,
-            ),
-            people=self.tags.list_referencing_resources(
-                target_type=ResourceType.LOCATION,
-                target_id=location.id,
-                owner_type=ResourceType.PERSON,
-                relationship_type=RelationshipType.LOCATED_IN,
-            ),
+            parent_location=links.relationships.get(RelationshipType.PART_OF),
+            people=links.people,
             description=location.description,
-            tags=self.tags.list_tag_reads(
-                ResourceType.LOCATION,
-                location.id,
-            ),
+            tags=links.tags,
         )
 
     def get(self, location_id: int) -> Location:

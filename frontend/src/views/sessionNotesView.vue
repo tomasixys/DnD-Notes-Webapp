@@ -1,222 +1,147 @@
 <script setup lang="ts">
-import { useResourceEditor } from "@/composables/useResourceEditor"
-import { reactive, ref, watch } from "vue"
+import { ref, watch } from "vue"
 
-import {
-  DeleteAPI,
-  isApiFailure,
-  PostAPI,
-  PutAPI,
-} from "@/apihelpers"
+import { DeleteAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
 import ResourceTag from "@/components/ResourceTag.vue"
-import { useSessionContext } from "@/composables/useSessionContext"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
+import { useSessionContext } from "@/composables/useSessionContext"
 import { useCampaignStore } from "@/stores/campaignStore"
 import type {
   DeleteResponseDto,
   SessionDataDto,
   SessionListItemDto,
 } from "@/types/DataTransferObjects"
-import { ViewModes } from "@/types/viewTypes"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const { selectedCampaignId, adjustCampaignSessionCount } = useCampaignStore()
+const { canWriteSharedResources } = useCampaignAuthorization()
 const {
-  selectedCampaignId,
-  adjustCampaignSessionCount,
-} = useCampaignStore()
-const {
+  draft,
+  beginDraft,
   selectedSession,
   selectedSessionNumber,
-  selectionRevision,
   upsertSession,
   removeSession,
   openSession,
   replaceWithFirstSession,
 } = useSessionContext()
 
-const viewMode = ref<ViewModes>(ViewModes.Details)
-const requestError = ref("")
-const { canWriteSharedResources } = useCampaignAuthorization()
-
-const sessionForm = reactive({
-  date: currentLocalDate(),
-  title: "",
-  description: "",
-  tags: "",
-})
-
-function currentLocalDate() {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = String(today.getMonth() + 1).padStart(2, "0")
-  const day = String(today.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
-function resetSessionForm() {
-  sessionForm.date = currentLocalDate()
-  sessionForm.title = ""
-  sessionForm.description = ""
-  sessionForm.tags = ""
-  requestError.value = ""
-}
-
-function showAddSessionForm() {
-  resetSessionForm()
-  viewMode.value = ViewModes.Create
-}
-
-function showEditSessionForm() {
-  if (!selectedSession.value) return
-  sessionForm.date = selectedSession.value.date
-  sessionForm.title = selectedSession.value.title
-  sessionForm.description = selectedSession.value.description
-  sessionForm.tags = selectedSession.value.tags.map((tag) => tag.value).join(", ")
-  requestError.value = ""
-  viewMode.value = ViewModes.Edit
-}
-
-function cancelSessionForm() {
-  resetSessionForm()
-  viewMode.value = ViewModes.Details
-}
-
-function sessionPayload(): SessionDataDto {
-  return {
-    date: sessionForm.date,
-    title: sessionForm.title.trim(),
-    description: sessionForm.description.trim(),
-    tags: sessionForm.tags
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-  }
-}
-
-async function createSession() {
-  if (!selectedCampaignId.value || !sessionForm.title.trim()) return
-  const campaignId = selectedCampaignId.value
-  const response = await PostAPI<SessionListItemDto>(
-    `campaigns/${campaignId}/sessions`,
-    sessionPayload(),
-  )
-  if (isApiFailure(response)) {
-    requestError.value = "The session could not be created."
+async function saveSession() {
+  const current = draft.value
+  if (!current || current.saving || current.campaignId !== selectedCampaignId.value) return
+  const { campaignId, target, form } = current
+  if (target && target.id !== selectedSession.value?.id) return
+  if (!form.title.trim()) {
+    current.error = "Enter a session title."
     return
   }
-
-  const createdSession = response
-  upsertSession(createdSession)
-  adjustCampaignSessionCount(campaignId, 1)
-  resetSessionForm()
-  viewMode.value = ViewModes.Details
-  await openSession(createdSession.id)
-}
-
-async function updateSession() {
-  if (!selectedCampaignId.value || !selectedSession.value || !sessionForm.title.trim()) return
-  const sessionId = selectedSession.value.id
-  const response = await PutAPI<SessionListItemDto>(
-    withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/sessions/${sessionId}`,
-      selectedSession.value.revision,
-    ),
-    sessionPayload(),
-  )
-  if (isApiFailure(response)) {
-    requestError.value = "The session could not be updated."
-    return
+  const payload: SessionDataDto = {
+    date: form.date,
+    title: form.title.trim(),
+    description: form.description.trim(),
+    tags: form.tags.split(",").map(tag => tag.trim()).filter(Boolean),
   }
-
-  const updatedSession = response
-  upsertSession(updatedSession)
-  resetSessionForm()
-  viewMode.value = ViewModes.Details
-  await openSession(sessionId)
+  const endpoint = `campaigns/${campaignId}/sessions`
+  current.saving = true
+  current.error = ""
+  try {
+    const response = target
+      ? await PutAPI<SessionListItemDto>(
+          withExpectedRevision(`${endpoint}/${target.id}`, target.revision),
+          payload,
+        )
+      : await PostAPI<SessionListItemDto>(endpoint, payload)
+    if (draft.value !== current || selectedCampaignId.value !== campaignId) return
+    if (isApiFailure(response)) {
+      current.error = "The session could not be saved."
+      return
+    }
+    draft.value = null
+    upsertSession(response)
+    if (!target) {
+      adjustCampaignSessionCount(campaignId, 1)
+      await openSession(response.id)
+    }
+  } finally {
+    current.saving = false
+  }
 }
+
+const deleteError = ref("")
+const deleting = ref(false)
+watch(selectedSession, () => { deleteError.value = "" })
 
 async function deleteSession() {
-  if (!selectedCampaignId.value || !selectedSession.value) return
   const campaignId = selectedCampaignId.value
-  const response = await DeleteAPI<DeleteResponseDto>(
-    withExpectedRevision(
-      `campaigns/${campaignId}/sessions/${selectedSession.value.id}`,
-      selectedSession.value.revision,
-    ),
-  )
-  if (isApiFailure(response)) {
-    requestError.value = "The session could not be deleted."
-    return
+  const session = selectedSession.value
+  if (!campaignId || !session || deleting.value) return
+  if (!window.confirm(`Delete “${session.title}” and all its rolls?`)) return
+  deleting.value = true
+  try {
+    const response = await DeleteAPI<DeleteResponseDto>(
+      withExpectedRevision(`campaigns/${campaignId}/sessions/${session.id}`, session.revision),
+    )
+    if (selectedCampaignId.value !== campaignId) return
+    if (isApiFailure(response)) {
+      if (session.id === selectedSession.value?.id) {
+        deleteError.value = "The session could not be deleted."
+      }
+      return
+    }
+    const stillSelected = selectedSession.value?.id === response.deletedId
+    removeSession(response.deletedId)
+    adjustCampaignSessionCount(campaignId, -1)
+    if (stillSelected) await replaceWithFirstSession()
+  } finally {
+    deleting.value = false
   }
-
-  removeSession(response.deletedId)
-  adjustCampaignSessionCount(campaignId, -1)
-  await replaceWithFirstSession()
 }
-
-watch(selectionRevision, () => {
-  cancelSessionForm()
-})
-
-useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewModes.Edit || viewMode.value === ViewModes.Create) ? [{
-  campaignId: selectedCampaignId.value,
-  resourceType: "session",
-  resourceId: viewMode.value === ViewModes.Edit ? selectedSession.value?.id ?? null : null,
-  revision: selectedSession.value?.revision,
-}] : [])
 </script>
 
 <template>
   <article class="resource-detail-panel">
-    <template
-      v-if="
-        canWriteSharedResources
-        && (viewMode === ViewModes.Create || viewMode === ViewModes.Edit)
-      "
-    >
+    <template v-if="canWriteSharedResources && draft">
       <header class="resource-detail-header">
         <p class="resource-detail-kicker">
-          {{ viewMode === ViewModes.Create ? "New session" : "Edit session notes" }}
+          {{ !draft.target ? "New session" : "Edit session notes" }}
         </p>
         <h3>
-          {{ viewMode === ViewModes.Create
+          {{ !draft.target
             ? "New session"
             : `Session ${selectedSessionNumber}` }}
         </h3>
       </header>
 
-      <form
-        class="resource-form"
-        @submit.prevent="viewMode === ViewModes.Create ? createSession() : updateSession()"
-      >
+      <form class="resource-form" @submit.prevent="saveSession">
         <label>
           Date
-          <input v-model="sessionForm.date" type="date" required />
+          <input :disabled="draft.saving" v-model="draft.form.date" type="date" required />
         </label>
         <label>
           Title
-          <input v-model="sessionForm.title" type="text" placeholder="Session title" required />
+          <input :disabled="draft.saving" v-model="draft.form.title" type="text" placeholder="Session title" required />
         </label>
         <label>
           Notes
           <textarea
-            v-model="sessionForm.description"
+            :disabled="draft.saving"
+            v-model="draft.form.description"
             rows="12"
             placeholder="Write the session summary here…"
           />
         </label>
         <label>
           Tags
-          <input v-model="sessionForm.tags" type="text" placeholder="Gernanti, cult, Nalia" />
+          <input :disabled="draft.saving" v-model="draft.form.tags" type="text" placeholder="Gernanti, cult, Nalia" />
         </label>
 
-        <p v-if="requestError" class="form-error">{{ requestError }}</p>
+        <p v-if="draft.error" class="form-error">{{ draft.error }}</p>
 
         <div class="resource-form-actions">
-          <button type="submit">
-            {{ viewMode === ViewModes.Create ? "Save session" : "Update session" }}
+          <button type="submit" :disabled="draft.saving">
+            {{ !draft.target ? "Save session" : "Update session" }}
           </button>
-          <button type="button" class="secondary" @click="cancelSessionForm">
+          <button type="button" class="secondary" :disabled="draft.saving" @click="draft = null">
             Cancel
           </button>
         </div>
@@ -233,9 +158,9 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
         </div>
 
         <div v-if="canWriteSharedResources" class="resource-detail-actions">
-          <button type="button" @click="showAddSessionForm">Add session</button>
-          <button type="button" class="secondary" @click="showEditSessionForm">Edit</button>
-          <button type="button" class="danger" @click="deleteSession">Delete</button>
+          <button type="button" :disabled="deleting" @click="beginDraft()">Add session</button>
+          <button type="button" class="secondary" :disabled="deleting" @click="beginDraft(selectedSession)">Edit</button>
+          <button type="button" class="danger" :disabled="deleting" @click="deleteSession">Delete</button>
         </div>
       </header>
 
@@ -250,7 +175,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
           :tag="tag"
         />
       </div>
-      <p v-if="requestError" class="form-error">{{ requestError }}</p>
+      <p v-if="deleteError" class="form-error">{{ deleteError }}</p>
     </template>
 
     <div v-else class="character-empty-state">
@@ -260,7 +185,7 @@ useResourceEditor(() => selectedCampaignId.value && (viewMode.value === ViewMode
       <button
         v-if="canWriteSharedResources"
         type="button"
-        @click="showAddSessionForm"
+        @click="beginDraft()"
       >
         Add session
       </button>

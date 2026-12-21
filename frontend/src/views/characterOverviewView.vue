@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, onBeforeUnmount, reactive, ref } from "vue"
 import { useRouter } from "vue-router"
@@ -46,7 +47,7 @@ const portraitFile = ref<File | null>(null)
 const portraitPreviewUrl = ref("")
 const formError = ref("")
 const showDeletePopup = ref(false)
-const { canCreateCharacter, canWriteCharacter } =
+const { canCreateCharacter, canLinkExistingPerson, canWriteCharacter } =
   useCampaignAuthorization(() => character.value?.person.id)
 
 const form = reactive({
@@ -64,8 +65,9 @@ const availablePeople = computed(() =>
   people.value.filter((person) => !person.characterProfileAvailable),
 )
 
-const selectedSourcePerson = computed(() =>
-  people.value.find((person) => person.id === sourcePersonId.value) ?? null,
+const selectedSourcePerson = computed(() => canLinkExistingPerson.value
+  ? availablePeople.value.find(person => person.id === sourcePersonId.value)
+  : undefined,
 )
 
 const portraitUrl = computed(() => {
@@ -114,14 +116,17 @@ async function fetchPeople() {
   const response = await GetAPI<PersonDto[]>(
     `campaigns/${selectedCampaignId.value}/people`,
   )
-  if (!isApiFailure(response) && Array.isArray(response)) {
+  if (isApiFailure(response)) {
+    formError.value = "Could not load existing people."
+  } else if (Array.isArray(response)) {
     people.value = response
   }
 }
 
 async function showCreateForm() {
   resetForm()
-  await fetchPeople()
+  people.value = []
+  if (canLinkExistingPerson.value) await fetchPeople()
   mode.value = "create"
 }
 
@@ -189,15 +194,16 @@ async function uploadPortrait(
 
 async function createCharacter() {
   if (!selectedCampaignId.value) return
-  if (sourcePersonId.value === "" && !form.name.trim()) {
-    formError.value = "Enter a character name or select an existing person."
+  const person = selectedSourcePerson.value
+  if (!person && !form.name.trim()) {
+    formError.value = canLinkExistingPerson.value
+      ? "Enter a character name or select an existing person."
+      : "Enter a character name."
     return
   }
 
   const payload: CharacterCreateDto = {
-    ...(sourcePersonId.value === ""
-      ? { person: buildPersonData() }
-      : { personId: sourcePersonId.value }),
+    ...(person ? { personId: person.id } : { person: buildPersonData() }),
     shortBio: form.shortBio.trim(),
     appearance: form.appearance.trim(),
     makeActive: true,
@@ -279,13 +285,15 @@ async function activateCharacter() {
 
 async function removePortrait() {
   if (!selectedCampaignId.value || !character.value) return
+  if (!window.confirm(`Remove the portrait for “${character.value.person.name}”?`)) return
   const response = await DeleteAPI<CharacterDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}/image`,
       character.value.revision,
     ),
   )
-  if (!isApiFailure(response)) setCharacter(response)
+  if (isApiFailure(response)) formError.value = response.message
+  else setCharacter(response)
 }
 
 async function deleteProfile() {
@@ -311,6 +319,12 @@ async function deleteProfile() {
 }
 
 onBeforeUnmount(resetPortraitPreview)
+
+useDraftGuard(
+  () => mode.value !== "details",
+  () => [form, sourcePersonId.value],
+  { hasFile: () => !!portraitFile.value },
+)
 
 useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
   { campaignId: selectedCampaignId.value, resourceType: "character", resourceId: mode.value === "edit" ? character.value?.person.id ?? null : null, revision: character.value?.revision },
@@ -357,7 +371,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         class="resource-form character-form"
         @submit.prevent="mode === 'create' ? createCharacter() : updateCharacter()"
       >
-        <label v-if="mode === 'create'">
+        <label v-if="mode === 'create' && canLinkExistingPerson">
           People entry
           <select v-model="sourcePersonId">
             <option value="">Create a new People entry</option>
@@ -376,7 +390,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
           <span>{{ selectedSourcePerson.role || "No role registered" }}</span>
         </div>
 
-        <template v-if="mode === 'edit' || sourcePersonId === ''">
+        <template v-if="mode === 'edit' || !selectedSourcePerson">
           <div class="character-form-grid">
             <label>
               Name
@@ -558,7 +572,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
     <ConfirmationPopup
       v-if="showDeletePopup && character && canWriteCharacter"
       title="Delete character profile?"
-      :message="`Delete ${character.person.name}'s private profile, notes, and backstory? The People entry will remain.`"
+      :message="`Delete ${character.person.name}'s profile, notes, and backstory? The People entry will remain.`"
       confirm-text="Delete profile"
       @confirm="deleteProfile"
       @cancel="showDeletePopup = false"

@@ -10,6 +10,7 @@ from app.models.database import (
     Campaign,
     Episode,
     RollEntry,
+    RollHistory,
     TagAssignment,
 )
 from app.models.enums import ResourceType
@@ -77,6 +78,7 @@ class EpisodeAndRollServiceTests(unittest.TestCase):
             db.rollback()
 
             self.assertIsNone(db.get(Episode, episode_id))
+            self.assertEqual([], db.exec(select(RollHistory)).all())
             self.assertIsNone(db.get(RollEntry, roll_id))
             self.assertEqual([], db.exec(select(TagAssignment)).all())
 
@@ -131,6 +133,7 @@ class EpisodeAndRollServiceTests(unittest.TestCase):
                 deleted_episode.deleted_id,
             )
             self.assertIsNone(db.get(Episode, episode_id))
+            self.assertEqual([], db.exec(select(RollHistory)).all())
 
     def test_episode_reads_use_id_order_without_stored_session_numbers(self):
         with Session(self.engine) as db:
@@ -270,6 +273,55 @@ class EpisodeAndRollServiceTests(unittest.TestCase):
 
             self.assertEqual(404, context.exception.status_code)
             self.assertEqual([], db.exec(select(RollEntry)).all())
+
+    def test_note_and_each_players_rolls_have_independent_revisions(self):
+        with Session(self.engine) as db:
+            campaign = self._create_campaign(db)
+            owner = campaign_context(db, campaign)
+            member = campaign_context(
+                db, campaign, role=CampaignRole.MEMBER, user=create_user(db)
+            )
+            episodes = EpisodeService(owner)
+            note = episodes.create(EpisodeData(date="2026-07-23", title="Arrival"))
+            owner_rolls = RollService(owner)
+            member_rolls = RollService(member)
+            first = owner_rolls.get_episode_stats(note.id)
+            second = member_rolls.get_episode_stats(note.id)
+
+            owner_rolls.create(RollCreate(session_id=note.id, roll=9), first.revision)
+            result = member_rolls.create(
+                RollCreate(session_id=note.id, roll=16), second.revision
+            )
+            self.assertEqual(second.revision + 1, result.session_stats.revision)
+            changes = owner_rolls.changes.list_changes(after=0).changes
+            self.assertEqual(
+                ["session", "rolls", "rolls"],
+                [change.resource_type for change in changes],
+            )
+            self.assertEqual(note.revision, episodes.get(note.id).revision)
+            edit = EpisodeData(date=note.date, title="The City")
+            saved = episodes.update(note.id, edit, note.revision)
+            self.assertEqual(note.revision + 1, saved.revision)
+            with self.assertRaises(HTTPException) as stale_note:
+                episodes.update(note.id, edit, note.revision)
+            self.assertEqual(409, stale_note.exception.status_code)
+
+            with self.assertRaises(HTTPException) as stale_clear:
+                member_rolls.delete_for_episode(note.id, second.revision)
+            self.assertEqual(409, stale_clear.exception.status_code)
+            self.assertEqual("rolls", stale_clear.exception.detail["resource_type"])
+            self.assertEqual([16], member_rolls.get_episode_stats(note.id).rolls)
+            cleared = member_rolls.delete_for_episode(
+                note.id, result.session_stats.revision
+            )
+            self.assertEqual([], cleared.session_stats.rolls)
+            self.assertEqual(second.revision + 2, cleared.session_stats.revision)
+            with self.assertRaises(HTTPException) as stale_add:
+                member_rolls.create(
+                    RollCreate(session_id=note.id, roll=3), second.revision
+                )
+            self.assertEqual(409, stale_add.exception.status_code)
+            self.assertEqual([9], owner_rolls.get_episode_stats(note.id).rolls)
 
 
 if __name__ == "__main__":

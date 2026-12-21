@@ -1,14 +1,11 @@
-import { inject, type ComputedRef, type InjectionKey, type Ref } from "vue"
+import { inject, type ComputedRef, type InjectionKey } from "vue"
 
+import type { useSessionDraft } from "@/composables/useSessionDraft"
 import type { SessionListItemDto } from "@/types/DataTransferObjects"
 
-export type SessionContext = {
-  sessions: Ref<SessionListItemDto[]>
+export type SessionContext = ReturnType<typeof useSessionDraft> & {
   selectedSession: ComputedRef<SessionListItemDto | null>
   selectedSessionNumber: ComputedRef<number | null>
-  selectedSessionId: ComputedRef<number | null>
-  selectionRevision: Ref<number>
-  loadSessions: () => Promise<void>
   upsertSession: (session: SessionListItemDto) => void
   removeSession: (sessionId: number) => void
   openSession: (sessionId: number, replace?: boolean) => Promise<void>

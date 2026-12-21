@@ -14,7 +14,8 @@ PostgreSQL and an explicitly configured protected filesystem directory.
 - Create, select, edit, back up, restore, and delete campaigns.
 - Record session notes and session-specific dice rolls and statistics.
 - Track people, locations, factions, and typed relationships between them.
-- Create private character profiles with portraits, notes, and backstory.
+- Create campaign-visible character profiles with portraits and control who
+  can read individual notes and backstory entries.
 - Manage a party inventory with item quantities, categories, rarity, values,
   and a multi-denomination purse.
 - Add free-form and typed reference tags that link related entries.
@@ -91,20 +92,25 @@ setup, development, verification, and packaging tasks.
 
 ## Verification
 
-Run the frontend type-check:
+From the repository root, run the frontend checks. The browser suite starts
+Vite on the loopback interface and intercepts API requests with test data.
 
 ```powershell
 cd frontend
+npm test
 npm run type-check
+npx playwright install --only-shell chromium
+npm run test:browser
+npm run build
+cd ..
 ```
 
-The backend test runner is a development-only dependency and is not included in
-the packaged application's runtime requirements:
+Run the backend tests with Python's built-in test runner.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install pytest
 cd backend
-..\.venv\Scripts\python.exe -m pytest -q
+..\.venv\Scripts\python.exe -m unittest discover -s tests
+cd ..
 ```
 
 ## Building

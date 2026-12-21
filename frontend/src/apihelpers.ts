@@ -3,7 +3,8 @@ import { invalidateCampaignSearch } from "@/stores/searchStore"
 export const baseUrl = import.meta.env.DEV ? "http://localhost:8000/" : "/"
 export const apiUrl = baseUrl + "api/"
 
-const fetchTimeout = 3000
+const requestTimeoutMs = 15_000
+const transferTimeoutMs = 5 * 60_000
 const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
 export type ApiFailureKind =
@@ -64,7 +65,9 @@ function networkFailure(error: unknown): ApiFailure {
     success: false,
     kind: "network",
     error: `Network request failed: ${detail}`,
-    message: "The server could not be reached.",
+    message: error instanceof Error && error.name === "TimeoutError"
+      ? "The request timed out. Check whether changes were saved before retrying."
+      : "The server could not be reached.",
   }
 }
 
@@ -175,7 +178,10 @@ function getClientInstanceId(): string | null {
 async function performFetch(
   endpoint: string,
   init: RequestInit,
-  { notifyFailures = true }: { notifyFailures?: boolean } = {},
+  { notifyFailures = true, timeoutMs = requestTimeoutMs }: {
+    notifyFailures?: boolean
+    timeoutMs?: number
+  } = {},
 ): Promise<Response | ApiFailure> {
   const method = (init.method ?? "GET").toUpperCase()
   try {
@@ -185,7 +191,7 @@ async function performFetch(
       credentials: "include",
       headers: requestHeaders(method, init.headers),
       signal: AbortSignal.timeout
-        ? AbortSignal.timeout(fetchTimeout)
+        ? AbortSignal.timeout(timeoutMs)
         : undefined,
     })
     if (response.ok) return response
@@ -205,8 +211,18 @@ async function parseResponse(
 ): Promise<unknown | ApiFailure> {
   if (!("ok" in result)) return result
   if (result.status === 204) return null
-  const text = await result.text()
-  return text ? keysToCamelCase(JSON.parse(text)) : null
+  try {
+    const text = await result.text()
+    return text ? keysToCamelCase(JSON.parse(text)) : null
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return {
+        success: false, kind: "server", status: result.status,
+        error: error.message, message: "The server returned an invalid response.",
+      } satisfies ApiFailure
+    }
+    return networkFailure(error)
+  }
 }
 
 function applyMutationSideEffects(
@@ -318,7 +334,7 @@ export async function PostFormDataAPI<T = unknown>(
   const result = await performFetch(
     endpoint,
     { method, body: formData },
-    { notifyFailures },
+    { notifyFailures, timeoutMs: transferTimeoutMs },
   )
   const response = parseResponseJson ? await parseResponse(result) : result
   return applyMutationSideEffects(endpoint, method, response) as T | ApiFailure
@@ -340,10 +356,15 @@ export async function DownloadAPI(
   endpoint: string,
   filename: string | null = null,
 ): Promise<ApiFailure | { success: true; message: string }> {
-  const result = await performFetch(endpoint, { method: "GET" })
+  const result = await performFetch(endpoint, { method: "GET" }, { timeoutMs: transferTimeoutMs })
   if (!("ok" in result)) return result
 
-  const blob = await result.blob()
+  let blob: Blob
+  try {
+    blob = await result.blob()
+  } catch (error) {
+    return networkFailure(error)
+  }
   const objectUrl = URL.createObjectURL(blob)
   const link = Object.assign(document.createElement("a"), {
     href: objectUrl,

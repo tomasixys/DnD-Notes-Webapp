@@ -138,6 +138,7 @@ def _load_database_models() -> None:
         Person,
         Purse,
         RollEntry,
+        RollHistory,
         Episode,
         Tag,
         TagAssignment,

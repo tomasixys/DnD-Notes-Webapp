@@ -39,11 +39,11 @@ def get_episode_roll_stats(
 def create_roll(
     roll_create: RollCreate,
     context: CampaignContext = Depends(get_shared_write_context),
-    expected_revision: int = Query(..., ge=1),
+    expected_roll_revision: int = Query(..., ge=1),
 ) -> RollMutationResponse:
     return RollService(context).create(
         roll_create,
-        expected_revision,
+        expected_roll_revision,
     )
 
 
@@ -51,9 +51,9 @@ def create_roll(
 def delete_episode_rolls(
     episode_id: int,
     context: CampaignContext = Depends(get_shared_write_context),
-    expected_revision: int = Query(..., ge=1),
+    expected_roll_revision: int = Query(..., ge=1),
 ) -> RollMutationResponse:
     return RollService(context).delete_for_episode(
         episode_id,
-        expected_revision,
+        expected_roll_revision,
     )

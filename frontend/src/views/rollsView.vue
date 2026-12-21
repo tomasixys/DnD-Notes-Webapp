@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useResourceEditor } from "@/composables/useResourceEditor"
 import { ref, watch } from "vue"
 
 import {
@@ -8,6 +7,7 @@ import {
   isApiFailure,
   PostAPI,
 } from "@/apihelpers"
+import { useResourceEditor } from "@/composables/useResourceEditor"
 import { useSessionContext } from "@/composables/useSessionContext"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
 import { useCampaignStore } from "@/stores/campaignStore"
@@ -17,118 +17,109 @@ import type {
   RollMutationDto,
   SessionRollDto,
 } from "@/types/DataTransferObjects"
-import { withExpectedRevision } from "@/utils/concurrency"
 
 const { selectedCampaignId } = useCampaignStore()
 const {
   selectedSession,
   selectedSessionNumber,
-  upsertSession,
 } = useSessionContext()
 const { canWriteSharedResources } = useCampaignAuthorization()
 
 const rollInput = ref<number | null>(null)
 const sessionRolls = ref<SessionRollDto | null>(null)
-const campaignRollStats = ref<CampaignRollDto>({
-  campaignId: selectedCampaignId.value ?? 0,
-  numRolls: 0,
-  rollAvg: 0,
-  rollLuck: 0,
-})
+const campaignRollStats = ref<CampaignRollDto | null>(null)
+const campaignLoadFailed = ref(false)
+const loadFailed = ref(false)
+const saving = ref(false)
+const writeError = ref("")
+let loadGeneration = 0
 
 function formatRollLuck(value: number) {
   return `${(value * 100).toFixed(1)}%`
 }
 
 async function fetchCampaignStats() {
-  if (!selectedCampaignId.value) return
+  const campaignId = selectedCampaignId.value
+  campaignRollStats.value = null
+  campaignLoadFailed.value = false
+  if (!campaignId) return
   const response = await GetAPI<CampaignRollDto>(
-    `campaigns/${selectedCampaignId.value}/rolls/campaign-stats`,
+    `campaigns/${campaignId}/rolls/campaign-stats`,
   )
-  if (isApiFailure(response)) {
-    console.error("Failed to fetch campaign stats:", response.error)
-    return
-  }
-  campaignRollStats.value = response
+  // A successful write already supplied fresher campaign totals.
+  if (selectedCampaignId.value !== campaignId || campaignRollStats.value) return
+  if (isApiFailure(response)) campaignLoadFailed.value = true
+  else campaignRollStats.value = response
 }
 
 async function fetchSessionRolls() {
+  const generation = ++loadGeneration
+  const campaignId = selectedCampaignId.value
+  const sessionId = selectedSession.value?.id
   sessionRolls.value = null
-  if (!selectedCampaignId.value || !selectedSession.value) return
+  loadFailed.value = false
+  writeError.value = ""
+  rollInput.value = null
+  if (!campaignId || !sessionId) return
   const response = await GetAPI<SessionRollDto>(
-    `campaigns/${selectedCampaignId.value}/rolls/sessions/${selectedSession.value.id}`,
+    `campaigns/${campaignId}/rolls/sessions/${sessionId}`,
   )
-  if (isApiFailure(response)) {
-    console.error("Failed to fetch session rolls:", response.error)
+  if (generation !== loadGeneration) return
+  if (isApiFailure(response) || response.sessionId !== sessionId) {
+    loadFailed.value = true
     return
   }
   sessionRolls.value = response
 }
 
-async function addRoll() {
-  if (!selectedCampaignId.value || !selectedSession.value || rollInput.value === null) return
+async function saveRolls(action: "add" | "clear") {
+  const history = sessionRolls.value
+  const campaignId = selectedCampaignId.value
+  if (!history || !campaignId || saving.value) return
+  if (history.sessionId !== selectedSession.value?.id) return
   const roll = Number(rollInput.value)
-  if (!Number.isInteger(roll) || roll < 1 || roll > 20) return
+  if (action === "add" && (!Number.isInteger(roll) || roll < 1 || roll > 20)) return
+  if (action === "clear") {
+    if (!history.rolls.length) return
+    if (!window.confirm("Delete all your rolls for this session?")) return
+  }
 
-  const payload: RollEntryDto = {
-    sessionId: selectedSession.value.id,
-    roll,
+  const endpoint = `campaigns/${campaignId}/rolls`
+  const query = `?expected_roll_revision=${history.revision}`
+  saving.value = true
+  writeError.value = ""
+  try {
+    const response = action === "add"
+      ? await PostAPI<RollMutationDto>(endpoint + query, {
+          sessionId: history.sessionId, roll,
+        } satisfies RollEntryDto)
+      : await DeleteAPI<RollMutationDto>(`${endpoint}/sessions/${history.sessionId}${query}`)
+    if (selectedCampaignId.value !== campaignId) return
+    if (isApiFailure(response)) {
+      if (sessionRolls.value === history) {
+        writeError.value = "Your rolls could not be saved."
+      }
+      return
+    }
+    campaignRollStats.value = response.campaignStats
+    campaignLoadFailed.value = false
+    if (sessionRolls.value !== history) return
+    sessionRolls.value = response.sessionStats
+    rollInput.value = null
+  } finally {
+    saving.value = false
   }
-  const response = await PostAPI<RollMutationDto>(
-    withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/rolls`,
-      selectedSession.value.revision,
-    ),
-    payload,
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to add roll:", response.error)
-    return
-  }
-  sessionRolls.value = response.sessionStats
-  upsertSession({
-    ...selectedSession.value,
-    revision: response.sessionStats.revision,
-  })
-  campaignRollStats.value = response.campaignStats
-  rollInput.value = null
 }
 
-async function deleteRolls() {
-  if (
-    !selectedCampaignId.value
-    || !selectedSession.value
-    || !sessionRolls.value?.rolls.length
-  ) return
-
-  const response = await DeleteAPI<RollMutationDto>(
-    withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/rolls/sessions/${selectedSession.value.id}`,
-      selectedSession.value.revision,
-    ),
-  )
-  if (isApiFailure(response)) {
-    console.error("Failed to delete rolls:", response.error)
-    return
-  }
-  sessionRolls.value = response.sessionStats
-  upsertSession({
-    ...selectedSession.value,
-    revision: response.sessionStats.revision,
-  })
-  campaignRollStats.value = response.campaignStats
-  rollInput.value = null
-}
-
-watch(selectedCampaignId, () => void fetchCampaignStats(), { immediate: true })
+watch(selectedCampaignId, fetchCampaignStats, { immediate: true })
 watch(
-  () => selectedSession.value?.id,
-  () => void fetchSessionRolls(),
+  [selectedCampaignId, () => selectedSession.value?.id],
+  fetchSessionRolls,
   { immediate: true },
 )
 
-useResourceEditor(() => selectedCampaignId.value && rollInput.value !== null ? [{
-  campaignId: selectedCampaignId.value, resourceType: "session", resourceId: null,
+useResourceEditor(() => selectedCampaignId.value && (rollInput.value !== null || saving.value) ? [{
+  campaignId: selectedCampaignId.value, resourceType: "rolls", resourceId: null,
 }] : [])
 </script>
 
@@ -142,7 +133,12 @@ useResourceEditor(() => selectedCampaignId.value && rollInput.value !== null ? [
         <h3>{{ selectedSession.title }}</h3>
       </header>
 
-      <dl v-if="sessionRolls" class="resource-facts">
+      <div v-if="loadFailed" role="alert">
+        Could not load rolls.
+        <button type="button" @click="fetchSessionRolls">Retry</button>
+      </div>
+      <p v-else-if="!sessionRolls" role="status">Loading rolls…</p>
+      <dl v-else class="resource-facts">
         <div>
           <dt>Your rolls</dt>
           <dd>{{ sessionRolls.rolls.length }}</dd>
@@ -158,14 +154,15 @@ useResourceEditor(() => selectedCampaignId.value && rollInput.value !== null ? [
       </dl>
 
       <form
-        v-if="canWriteSharedResources"
+        v-if="canWriteSharedResources && sessionRolls"
         class="roll-input-form"
-        @submit.prevent="addRoll"
+        @submit.prevent="saveRolls('add')"
       >
         <label>
           Add d20 roll
           <input
             v-model.number="rollInput"
+            :disabled="saving"
             type="number"
             min="1"
             max="20"
@@ -173,16 +170,18 @@ useResourceEditor(() => selectedCampaignId.value && rollInput.value !== null ? [
             required
           />
         </label>
-        <button type="submit">Add roll</button>
+        <button type="submit" :disabled="saving">Add roll</button>
         <button
           v-if="sessionRolls?.rolls.length"
           type="button"
           class="danger"
-          @click="deleteRolls"
+          :disabled="saving"
+          @click="saveRolls('clear')"
         >
           Delete your rolls
         </button>
       </form>
+      <p v-if="writeError" role="alert" class="form-error">{{ writeError }}</p>
 
       <div v-if="sessionRolls?.rolls.length" class="roll-list">
         <span
@@ -193,7 +192,7 @@ useResourceEditor(() => selectedCampaignId.value && rollInput.value !== null ? [
           {{ roll }}
         </span>
       </div>
-      <p v-else class="empty-text">
+      <p v-else-if="sessionRolls" class="empty-text">
         You have not registered any rolls for this session yet.
       </p>
 
@@ -242,7 +241,11 @@ useResourceEditor(() => selectedCampaignId.value && rollInput.value !== null ? [
         <h3>Your campaign rolls</h3>
       </header>
 
-      <dl class="resource-facts">
+      <div v-if="campaignLoadFailed" role="alert">
+        Could not load campaign statistics.
+        <button type="button" @click="fetchCampaignStats">Retry</button>
+      </div>
+      <dl v-else-if="campaignRollStats" class="resource-facts">
         <div>
           <dt>Total rolls</dt>
           <dd>{{ campaignRollStats.numRolls }}</dd>

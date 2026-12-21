@@ -98,8 +98,8 @@ logic.
 
 ### Dependencies and campaign context
 
-`app/dependencies/campaigns.py` resolves campaign path parameters and returns a
-consistent not-found response.
+`app/authorization/dependencies.py` resolves the authenticated user's
+campaign membership and checks the capability required by each route.
 
 Campaign-scoped services receive one request-scoped `CampaignContext` containing
 the database session and verified campaign. Service methods therefore do not
@@ -213,6 +213,18 @@ statistics are scoped to that user. Session responses may additionally expose
 aggregate counts, averages, and luck for other contributors, but never their
 editable raw roll list.
 
+Each player has an independent revision per session. A missing `roll_history`
+row means revision 1, including for imported rolls. The first write creates
+the counter in the same transaction as the roll change. Clearing rolls keeps
+the counter so older requests still conflict. Roll changes emit `rolls`
+events and leave the shared session note's revision unchanged.
+
+Roll clients read `revision` from `GET /api/campaigns/{campaign_id}/rolls/sessions/{episode_id}`
+and send it as `expected_roll_revision` when adding or clearing rolls. Each
+successful write returns the next value in `session_stats.revision`.
+Session edits still use `expected_revision` from the note. The distinct query
+parameter prevents older clients from writing a roll revision back to a note.
+
 ## Campaign backups
 
 Campaign backup is an orchestration feature. `CampaignBackupService` owns
@@ -291,11 +303,15 @@ Alembic in `app/migrations/portable` owns the cross-database migration history.
 Its first revision is a current-schema baseline used to create empty SQLite and
 PostgreSQL databases.
 
-The original numbered SQLite migrations remain as an adoption bridge. An
-existing SQLite database is backed up, upgraded through legacy schema version
-4 plus the final development hook, and stamped at the Alembic baseline in the
-same startup operation. A non-empty PostgreSQL database without Alembic history
-is rejected and requires an explicit reviewed adoption process.
+SQLite databases without Alembic history use the numbered migrations through
+legacy version 7 and the development hook. Startup stamps the baseline and
+runs every subsequent Alembic upgrade. Databases with Alembic history start
+at their recorded revision. Before upgrading an older SQLite user version,
+startup preserves a `.pre-v7.bak` copy if one does not already exist.
+SQLite must support native `DROP COLUMN` (3.35 or later) to remove stored
+session numbers without rebuilding the parent table and cascading deletes
+into `rollentry`. PostgreSQL requires an empty database or existing Alembic
+history unless an operator follows an explicit adoption process.
 
 PostgreSQL integration tests create a unique temporary schema and remove only
 that generated schema. CI runs them against a disposable PostgreSQL service.

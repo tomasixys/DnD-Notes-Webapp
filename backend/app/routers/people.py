@@ -20,7 +20,7 @@ def get_people_for_campaign(
     context: CampaignContext = Depends(get_shared_read_context),
 ) -> list[PersonRead]:
     people = PersonService(context)
-    return [people.to_read(person) for person in people.list()]
+    return people.list_reads()
 
 
 @router.get("/{person_id}")

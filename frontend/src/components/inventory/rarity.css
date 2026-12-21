@@ -1,0 +1,43 @@
+.rarity-label {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  background: transparent;
+  color: var(--rarity-color);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-shadow: 0 0 0.35rem currentColor;
+  vertical-align: middle;
+}
+
+.rarity-common {
+  --rarity-color: #f1e6d0;
+}
+
+.rarity-uncommon {
+  --rarity-color: #62d26f;
+}
+
+.rarity-rare {
+  --rarity-color: #5aa9ff;
+}
+
+.rarity-very-rare {
+  --rarity-color: #c084fc;
+}
+
+.rarity-legendary {
+  --rarity-color: #ff9f43;
+}
+
+.rarity-artifact {
+  --rarity-color: #ff625f;
+}
+
+.rarity-none {
+  --rarity-color: var(--color-text-muted);
+  opacity: 0.8;
+  text-shadow: none;
+}

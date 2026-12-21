@@ -11,7 +11,7 @@ from app.models.database import Episode
 from app.models.enums import ResourceType
 from app.authorization.context import CampaignContext
 from app.services.rolls import RollService
-from app.services.tags import TagService
+from app.services.tags import ResourceTags, TagService
 from app.concurrency import claim_revision
 from app.services.campaign_changes import CampaignChangeService
 
@@ -29,6 +29,15 @@ class EpisodeService:
         self.changes = CampaignChangeService(context)
 
     def to_read(self, episode: Episode) -> EpisodeRead:
+        if episode.campaign_id != self.context.campaign_id:
+            raise HTTPException(status_code=404, detail="Episode not found")
+        links = self.tags.read_many(
+            ResourceType.EPISODE, [episode.id]
+        )
+        return self._serialize(episode, links[episode.id])
+
+    @staticmethod
+    def _serialize(episode: Episode, links: ResourceTags) -> EpisodeRead:
         return EpisodeRead(
             revision=episode.revision,
             updated_at=episode.updated_at,
@@ -37,10 +46,7 @@ class EpisodeService:
             date=episode.date,
             title=episode.title,
             description=episode.content,
-            tags=self.tags.list_tag_reads(
-                ResourceType.EPISODE,
-                episode.id,
-            ),
+            tags=links.tags,
         )
 
     def get(
@@ -61,10 +67,9 @@ class EpisodeService:
             .where(Episode.campaign_id == self.context.campaign_id)
             .order_by(Episode.id)
         )
-        return [
-            self.to_read(episode)
-            for episode in self.db.exec(statement).all()
-        ]
+        rows = self.db.exec(statement).all()
+        links = self.tags.read_many(ResourceType.EPISODE, [row.id for row in rows])
+        return [self._serialize(row, links[row.id]) for row in rows]
 
     def _stage_insert(
         self,

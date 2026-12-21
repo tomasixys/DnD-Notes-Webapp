@@ -13,7 +13,7 @@ from app.models.api import (
 from app.models.database import Faction
 from app.models.enums import RelationshipType, ResourceType
 from app.authorization.context import CampaignContext
-from app.services.tags import TagService
+from app.services.tags import ResourceTags, TagService
 from app.concurrency import claim_revision
 from app.services.campaign_changes import CampaignChangeService
 
@@ -26,6 +26,23 @@ class FactionService:
         self.changes = CampaignChangeService(context)
 
     def to_read(self, faction: Faction) -> FactionRead:
+        if faction.campaign_id != self.context.campaign_id:
+            raise HTTPException(status_code=404, detail="Faction not found")
+        links = self.tags.read_many(
+            ResourceType.FACTION, [faction.id], people_relationship=RelationshipType.MEMBER_OF
+        )
+        return self._serialize(faction, links[faction.id])
+
+    def list_reads(self) -> list[FactionRead]:
+        rows = self.list()
+        links = self.tags.read_many(
+            ResourceType.FACTION, [row.id for row in rows],
+            people_relationship=RelationshipType.MEMBER_OF,
+        )
+        return [self._serialize(row, links[row.id]) for row in rows]
+
+    @staticmethod
+    def _serialize(faction: Faction, links: ResourceTags) -> FactionRead:
         return FactionRead(
             revision=faction.revision,
             updated_at=faction.updated_at,
@@ -33,22 +50,10 @@ class FactionService:
             campaign_id=faction.campaign_id,
             name=faction.name,
             type=faction.type,
-            location=self.tags.get_relationship(
-                ResourceType.FACTION,
-                faction.id,
-                RelationshipType.BASED_IN,
-            ),
-            members=self.tags.list_referencing_resources(
-                target_type=ResourceType.FACTION,
-                target_id=faction.id,
-                owner_type=ResourceType.PERSON,
-                relationship_type=RelationshipType.MEMBER_OF,
-            ),
+            location=links.relationships.get(RelationshipType.BASED_IN),
+            members=links.people,
             description=faction.description,
-            tags=self.tags.list_tag_reads(
-                ResourceType.FACTION,
-                faction.id,
-            ),
+            tags=links.tags,
         )
 
     def get(self, faction_id: int) -> Faction:

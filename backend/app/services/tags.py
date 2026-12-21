@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 
@@ -8,8 +9,10 @@ from app.authorization.resource_policy import (
     ResourceAccessPolicy,
 )
 from app.models.api import ResourceTagRead
+from app.models.database import Tag
 from app.models.enums import RelationshipType, ResourceType
 from app.authorization.context import CampaignContext
+from app.tags.queries import get_assigned_tags, get_references_by_target
 from app.tags import (
     REFERENCE_MODELS,
     get_resource_relationship,
@@ -25,6 +28,13 @@ from app.tags import (
 )
 
 
+@dataclass
+class ResourceTags:
+    tags: list[ResourceTagRead] = field(default_factory=list)
+    relationships: dict[RelationshipType, ResourceTagRead] = field(default_factory=dict)
+    people: list[ResourceTagRead] = field(default_factory=list)
+
+
 class TagService:
     """Campaign-scoped tag, reference, and relationship operations."""
 
@@ -32,6 +42,62 @@ class TagService:
         self.context = context
         self.db = context.db
         self.policy = ResourceAccessPolicy(context)
+
+    def read_many(
+        self,
+        owner_type: ResourceType,
+        owner_ids: list[int],
+        *,
+        people_relationship: RelationshipType | None = None,
+    ) -> dict[int, ResourceTags]:
+        """Build a short-lived snapshot for one list or search result."""
+        self.context.require(CampaignCapability.SHARED_RESOURCE_READ)
+        result = {owner_id: ResourceTags() for owner_id in owner_ids}
+        for start in range(0, len(owner_ids), 500):
+            ids = self.policy.filter_readable_ids(
+                owner_type, owner_ids[start:start + 500]
+            )
+            if not ids:
+                continue
+            rows = get_assigned_tags(self.db, self.context.campaign_id, owner_type, ids)
+            visible = self._visible_references(tag for _, tag in rows)
+            for owner_id, tag in rows:
+                if not self._is_visible(tag, visible):
+                    continue
+                if tag.relationship_type == RelationshipType.ASSOCIATED_WITH:
+                    result[owner_id].tags.append(tag)
+                else:
+                    result[owner_id].relationships.setdefault(tag.relationship_type, tag)
+            if people_relationship is not None:
+                people = get_references_by_target(
+                    self.db, self.context.campaign_id, owner_type, ids,
+                    ResourceType.PERSON, people_relationship,
+                )
+                for owner_id, links in people.items():
+                    result[owner_id].people = links
+        return result
+
+    def _visible_references(
+        self, tags: Iterable[Tag | ResourceTagRead]
+    ) -> dict[ResourceType, set[int]]:
+        protected = {kind: set() for kind in PROTECTED_NOTE_DEFINITIONS}
+        for tag in tags:
+            if tag.reference_id is not None and tag.reference_type in protected:
+                protected[tag.reference_type].add(tag.reference_id)
+        return {
+            kind: set(self.policy.filter_readable_ids(kind, list(ids)))
+            for kind, ids in protected.items()
+        }
+
+    @staticmethod
+    def _is_visible(
+        tag: Tag | ResourceTagRead, visible: dict[ResourceType, set[int]]
+    ) -> bool:
+        return (
+            tag.reference_id is None
+            or tag.reference_type not in visible
+            or tag.reference_id in visible[tag.reference_type]
+        )
 
     def _verify_owner(
         self,
@@ -165,19 +231,12 @@ class TagService:
             [owner_id for owner_id, _ in rows],
         )
         readable_owner_id_set = set(readable_owner_ids)
+        visible = self._visible_references(tag for _, tag in rows)
         return list(
             dict.fromkeys(
                 owner_id
                 for owner_id, tag in rows
-                if owner_id in readable_owner_id_set
-                and (
-                    tag.reference_type is None
-                    or tag.reference_id is None
-                    or self.policy.can_read_reference(
-                        ResourceType(tag.reference_type),
-                        tag.reference_id,
-                    )
-                )
+                if owner_id in readable_owner_id_set and self._is_visible(tag, visible)
             )
         )
 
