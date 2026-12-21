@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useId } from "vue"
 
-defineProps<{ title: string }>()
+defineProps<{ title: string, wide?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
 const titleId = useId()
@@ -24,6 +24,7 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <dialog
       ref="dialog"
+      :class="{ wide }"
       :aria-labelledby="titleId"
       :aria-describedby="bodyId"
       @cancel.prevent="emit('close')"
@@ -58,6 +59,8 @@ dialog {
   background: var(--color-bg-panel);
   box-shadow: var(--shadow-soft);
 }
+
+dialog.wide { width: min(calc(100% - 1rem), 76rem); }
 
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.65);

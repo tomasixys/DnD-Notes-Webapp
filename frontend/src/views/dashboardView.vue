@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExpandableImage from "@/components/ExpandableImage.vue"
 import OperationStatus from "@/components/OperationStatus.vue"
 import { announce, useOperation } from "@/composables/useOperation"
 import { useConfirmation } from "@/composables/useConfirmation"
@@ -329,7 +330,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
     <article v-if="viewMode === ViewModes.Current" class="dashboard-card">
       <template v-if="selectedCampaign">
         <div class="campaign-summary" :class="{ illustrated: selectedCampaignImageUrl }">
-          <img
+          <ExpandableImage
             v-if="selectedCampaignImageUrl"
             class="campaign-image"
             :src="selectedCampaignImageUrl"

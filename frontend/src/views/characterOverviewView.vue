@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExpandableImage from "@/components/ExpandableImage.vue"
 import OperationStatus from "@/components/OperationStatus.vue"
 import { announce, useOperation } from "@/composables/useOperation"
 import { useConfirmation } from "@/composables/useConfirmation"
@@ -476,7 +477,7 @@ provideTagSuggestions(() => mode.value !== "details")
           />
         </label>
 
-        <img
+        <ExpandableImage
           v-if="portraitUrl"
           class="character-form-portrait"
           :src="portraitUrl"
@@ -612,7 +613,7 @@ provideTagSuggestions(() => mode.value !== "details")
     <ConfirmationPopup
       v-if="showDeletePopup && character && canWriteCharacter"
       title="Delete character profile?"
-      :message="`Delete ${character.person.name}'s profile, notes, and backstory? The People entry will remain.`"
+      :message="`Delete ${character.person.name}'s profile, notes, and backstory? The People entry and its gallery images will remain.`"
       confirm-text="Delete profile"
       @confirm="deleteProfile"
       @cancel="showDeletePopup = false"
