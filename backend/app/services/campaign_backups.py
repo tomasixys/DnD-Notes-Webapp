@@ -44,6 +44,7 @@ from app.services.factions import FactionService
 from app.services.gallery_backups import export_gallery, restore_gallery
 from app.services.inventory import InventoryService
 from app.services.locations import LocationService
+from app.services.map_backups import export_maps, restore_maps
 from app.services.people import PersonService
 
 
@@ -152,6 +153,7 @@ class CampaignBackupService:
                             context.active_character_person_id
                         ),
                     ),
+                    maps=export_maps(context, archive),
                     gallery=export_gallery(context, archive),
                     sessions=episodes.list_backup_entries(),
                     people=people.list_backup_entries(),
@@ -389,6 +391,7 @@ class CampaignBackupService:
                         parent_ids[kind][record.backup_id] = resource.id
 
             restore_gallery(context, archive, backup.gallery, parent_ids)
+            restore_maps(context, archive, backup.maps, parent_ids)
 
             for character_backup in backup.characters:
                 self._restore_character(

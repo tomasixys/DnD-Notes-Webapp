@@ -6,7 +6,7 @@ from sqlmodel import Field, SQLModel
 from app.models.enums import ResourceType
 
 
-SearchResourceType = ResourceType | Literal["inventory_item"]
+SearchResourceType = ResourceType | Literal["inventory_item", "map"]
 
 
 @dataclass(frozen=True)

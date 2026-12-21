@@ -7,6 +7,10 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app.authorization.enums import CampaignRole
 from app.migrations import run_database_migrations
+from app.models.api import SearchQueryDto
+from app.services.campaign_backups import CampaignBackupService
+from app.services.search import SearchService
+from app.services.tags import TagService
 from app.models.api.maps import MapData, MapReference
 from app.models.database import Campaign, CharacterProfile, Faction, Location, Person
 from app.services.gallery import GalleryService
@@ -113,3 +117,24 @@ class MapTests(ProtectedFileTestCase):
         self.assertTrue(viewer.list_maps()[0].links[0].character)
         with self.assertRaises(HTTPException):
             viewer.delete(item.id, item.revision)
+
+    def test_search_tags_and_backup_round_trip(self):
+        item = self.maps.save(MapData(
+            name="Coastline", description="Old chart", category="Region", tags=["Shipwrecks"],
+            links=[MapReference(kind="location", id=self.keep.id)],
+        ), upload())
+        self.assertIn("Shipwrecks", [tag.label for tag in TagService(self.owner).suggestions()])
+        search = SearchService(self.owner)
+        for query in ("coast", "chart", "region", "wreck"):
+            result, = search.search(SearchQueryDto(query=query, resource_types=["map"])).results
+            self.assertEqual(item.id, result.resource_id)
+        backup = CampaignBackupService(self.db, self.owner.user)
+        archive = backup.export(self.owner)
+        restored = backup.import_archive(archive.path.read_bytes())
+        service = MapService(backup.campaigns.get_context(restored.id))
+        copy, = service.list_maps()
+        self.assertNotEqual(item.id, copy.id)
+        self.assertNotEqual(self.keep.id, copy.links[0].id)
+        self.assertEqual("Keep", copy.links[0].label)
+        self.assertEqual(item.tags, copy.tags)
+        self.assertEqual(png_bytes(), service.content(copy.id, False)[0])

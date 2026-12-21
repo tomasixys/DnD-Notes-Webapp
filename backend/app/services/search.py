@@ -13,6 +13,7 @@ from app.models.api import (
 from app.models.api.search import SearchResourceType
 from app.models.database import (
     BackstoryNote,
+    CampaignMap,
     CharacterNote,
     Episode,
     Faction,
@@ -34,6 +35,7 @@ from app.services.tags import ResourceTags, TagService
 SEARCHABLE_RESOURCE_TYPES: dict[str, SearchResourceType] = {
     **{kind.value: kind for kind in ResourceType},
     "inventory_item": "inventory_item",
+    "map": "map",
 }
 
 
@@ -161,6 +163,9 @@ class SearchService:
                 self._item_result(item, query) for item in self._find_items(pattern)
             )
 
+        if "map" in requested_types:
+            results.extend(self._map_results(query, pattern))
+
         results.sort(
             key=lambda result: (
                 -result.relevance,
@@ -203,6 +208,24 @@ class SearchService:
             resource_type,
             pattern,
         )
+
+    def _map_results(self, query: str, pattern: str) -> list[SearchResultDto]:
+        fields = {"name": 1.0, "tags": 0.85, "category": 0.7, "description": 0.55}
+        items = self.db.exec(select(CampaignMap).where(
+            CampaignMap.campaign_id == self.context.campaign_id,
+            or_(*(getattr(CampaignMap, key).ilike(pattern, escape="\\") for key in fields)),
+        ))
+        results = []
+        for item in items:
+            matches, relevance = _evaluate_search_fields(query, [
+                SearchField(key, getattr(item, key), weight) for key, weight in fields.items()
+            ])
+            results.append(SearchResultDto(
+                campaign_id=self.context.campaign_id, resource_type="map", resource_id=item.id,
+                title=item.name, context=f"{item.category} · Map", snippet=item.description,
+                matched_fields=matches, relevance=relevance,
+            ))
+        return results
 
     def _find_items(self, pattern: str) -> list[InventoryItem]:
         # Only the first inventory is exposed by InventoryService.get_default.

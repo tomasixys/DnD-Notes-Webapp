@@ -11,7 +11,7 @@ from app.authorization.resource_policy import (
 )
 from app.models.api import ResourceTagRead
 from app.models.api.tag import IncomingLink, ResourceLinks, TagSuggestion
-from app.models.database import Tag
+from app.models.database import CampaignMap, Tag
 from app.tags.discovery import assigned_labels, incoming_links, resource_index
 from app.tags.syntax import clean_tag_label, normalize_tag_label
 from app.models.enums import RelationshipType, ResourceType
@@ -66,10 +66,16 @@ class TagService:
                     label=clean_tag_label(label), reference_type=kind, reference_id=resource_id,
                 )
         suggestions = list(unique.values())
-        suggestions.extend(
-            TagSuggestion(label=label)
+        labels = {
+            normalize_tag_label(label): label
             for label in self.db.exec(assigned_labels(index, campaign_id))
-        )
+        }
+        for tags in self.db.exec(select(CampaignMap.tags).where(
+            CampaignMap.campaign_id == campaign_id, CampaignMap.tags != "",
+        )):
+            for label in tags.split(","):
+                labels.setdefault(normalize_tag_label(label), label)
+        suggestions.extend(TagSuggestion(label=label) for label in labels.values())
         return sorted(suggestions, key=lambda entry: (
             normalize_tag_label(entry.label), entry.reference_type or "",
         ))

@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlmodel import Field, SQLModel
 
 from app.models.api.gallery import ImageParent
+from app.models.api.maps import MapData
 from app.models.enums import (
     InventoryAccessRole,
     ItemCategory,
@@ -10,7 +11,7 @@ from app.models.enums import (
 )
 from app.authorization.enums import ResourceVisibility
 
-CAMPAIGN_BACKUP_SCHEMA_VERSION = 6
+CAMPAIGN_BACKUP_SCHEMA_VERSION = 7
 
 
 class CampaignBackupCampaign(SQLModel):
@@ -121,7 +122,12 @@ class CampaignBackupImage(SQLModel):
     path: str
 
 
+class CampaignBackupMap(MapData):
+    path: str
+
+
 class CampaignBackup(SQLModel):
+    maps: list[CampaignBackupMap] = Field(default_factory=list)
     gallery: list[CampaignBackupImage] = Field(default_factory=list)
     schema_version: int = CAMPAIGN_BACKUP_SCHEMA_VERSION
     access_filtered: bool = False

@@ -34,6 +34,8 @@ from app.models.api import EpisodeData, RollCreate
 from app.models.database import Campaign, Installation
 from app.services.episodes import EpisodeService
 from app.services.gallery import GalleryService
+from app.services.maps import MapService
+from app.models.api.maps import MapData
 from app.services.rolls import RollService
 from app.services.tags import TagService
 from app.models.enums import ResourceType
@@ -127,6 +129,11 @@ class PostgreSQLMigrationIntegrationTests(unittest.TestCase):
             preview, _ = images.content(image_id, True)
             self.assertEqual((384, 192), Image.open(io.BytesIO(preview)).size)
             self.assertEqual(data.getvalue(), images.content(image_id, False)[0])
+            maps = MapService(context)
+            item = maps.save(MapData(name="Chart"), gallery_id=image_id)
+            self.assertEqual(note.id, item.links[0].id)
+            self.assertEqual([], images.list_images().images)
+            self.assertEqual(preview, maps.content(item.id, True)[0])
 
     def test_tag_discovery_and_session_backlinks(self):
         with Session(self.engine) as db:
