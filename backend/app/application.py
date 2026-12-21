@@ -116,6 +116,7 @@ def create_app(
 
     application = FastAPI(
         title="Campaign Notes API",
+        version="1.1.0",
         lifespan=lifespan,
     )
     application.state.settings = settings

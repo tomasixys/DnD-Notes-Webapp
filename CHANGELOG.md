@@ -8,6 +8,8 @@ and this changelog follows the structure described by
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
 ### Added
 
 - Open Gallery → Maps to upload, categorize and tag maps. Link one map to
@@ -15,12 +17,13 @@ and this changelog follows the structure described by
   on linked entries and in campaign search.
 - Pan, zoom and view maps fullscreen. Use Promote to map on an attachment to
   move it into Maps and keep its link to the original entry.
-- Campaign backups now preserve maps, their original images and their links.
+- Campaign backups now preserve maps, their original images, links and gallery
+  attachments. Version 1.1.0 can still import earlier campaign backups.
 - Attach captioned images to sessions, people, locations and factions. Everyone
   in the campaign can see them. Character images also appear under People.
 - Browse campaign images in Gallery, filter by source, and open an image to
   see it at actual size or jump to its entry. Character → Images shows larger
-  pictures and the existing portrait. Campaign backups include attachments.
+  pictures and the existing portrait.
 - Open a campaign cover or character portrait directly in the image viewer.
 - Search the party inventory by item name, description, category or rarity.
   Use the Inventory filter to narrow results and open an item directly.
@@ -67,8 +70,8 @@ and this changelog follows the structure described by
 - Rolls are now kept separate for each player account instead of being mixed
   together. Players see their own roll history and can compare it with
   read-only summary statistics from other players.
-- Adding or clearing rolls now requires `expected_roll_revision` from the
-  player's session roll statistics. Reload open tabs after upgrading.
+- Reload open tabs after upgrading. Adding or deleting rolls now requires
+  `expected_roll_revision` from the player's session roll statistics.
 
 ### Security
 
@@ -187,7 +190,8 @@ and this changelog follows the structure described by
 - Added image uploads and campaign backup and restore through ZIP archives.
 - Added a standalone application build for local use.
 
-[Unreleased]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v1.0.0...HEAD
+[Unreleased]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v1.1.0...HEAD
+[1.1.0]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v1.0.0...dndnotes/v1.1.0
 [1.0.0]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v0.2.0...dndnotes/v1.0.0
 [0.2.0]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v0.1.0...dndnotes/v0.2.0
 [0.1.0]: https://github.com/tomasixys/DnD-Notes-Webapp/releases/tag/dndnotes/v0.1.0
