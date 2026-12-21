@@ -241,6 +241,7 @@ class FactionService:
             RelationshipType.BASED_IN,
         )
         return CampaignBackupFaction(
+            backup_id=faction.id,
             name=faction.name,
             type=faction.type,
             location=relationship.label if relationship else "",

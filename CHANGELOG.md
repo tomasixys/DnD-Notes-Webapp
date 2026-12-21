@@ -8,8 +8,33 @@ and this changelog follows the structure described by
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
 ### Added
 
+- Open Gallery → Maps to upload, categorize and tag maps. Link one map to
+  multiple sessions, people, characters, locations or factions. Maps appear
+  on linked entries and in campaign search.
+- Pan, zoom and view maps fullscreen. Use Promote to map on an attachment to
+  move it into Maps and keep its link to the original entry.
+- Campaign backups now preserve maps, their original images, links and gallery
+  attachments. Version 1.1.0 can still import earlier campaign backups.
+- Attach captioned images to sessions, people, locations and factions. Everyone
+  in the campaign can see them. Character images also appear under People.
+- Browse campaign images in Gallery, filter by source, and open an image to
+  see it at actual size or jump to its entry. Character → Images shows larger
+  pictures and the existing portrait.
+- Open a campaign cover or character portrait directly in the image viewer.
+- Search the party inventory by item name, description, category or rarity.
+  Use the Inventory filter to narrow results and open an item directly.
+- Delete your last roll in a session without clearing earlier rolls. The button
+  shows the roll value and both session and campaign statistics update immediately.
+- Open “Referenced by” on an entry to find sessions, people, places, factions
+  and readable character entries that link to it. Linked notes open on their
+  character, and tags show when a name is missing or has multiple matches.
+- Tag fields suggest existing campaign tags and linked entries as you type.
+  Faction, location and parent location fields also suggest matching names.
+  Use the arrow keys and Enter, or tap a suggestion on a phone.
 - Added Changelog and Known Issues pages to the account menu.
 - Users can report issues from inside the application and track their status.
   Reports remain private until an administrator acknowledges and publishes
@@ -20,6 +45,23 @@ and this changelog follows the structure described by
 
 ### Changed
 
+- Saves and transfers show activity and completion messages. Failed searches
+  offer a retry, and the browser console no longer logs queries or results.
+- Character profiles explain campaign sharing before you write. Notes and
+  backstory show the audience first and label private, restricted and campaign entries.
+- The dashboard has buttons to resume the latest session by play date and
+  open your character. It also shows up to five recently viewed shared entries
+  for this campaign in this tab.
+  Signing out or losing campaign access clears the corresponding history.
+- Campaign links include the campaign ID. Older links use the selected
+  campaign, and unavailable campaign links show an access message.
+- Destructive actions now use a shared confirmation dialog. Dialogs support
+  Escape, keep focus inside and return it to the previous control on dismissal.
+- The header keeps the account button in reach on smaller screens. A compact
+  menu replaces the scrolling links, and phone users can expand search on demand.
+  Section tabs stay visible while browsing.
+- On narrow screens, a session picker replaces the full list so you can
+  reach notes and rolls without scrolling through earlier sessions.
 - Resolved and rejected issue reports now move out of the active administrator
   queue into a separate closed-report history, where they can still be reopened.
 - Sessions are now sorted and numbered by their played date. New sessions
@@ -28,8 +70,8 @@ and this changelog follows the structure described by
 - Rolls are now kept separate for each player account instead of being mixed
   together. Players see their own roll history and can compare it with
   read-only summary statistics from other players.
-- Adding or clearing rolls now requires `expected_roll_revision` from the
-  player's session roll statistics. Reload open tabs after upgrading.
+- Reload open tabs after upgrading. Adding or deleting rolls now requires
+  `expected_roll_revision` from the player's session roll statistics.
 
 ### Security
 
@@ -148,7 +190,8 @@ and this changelog follows the structure described by
 - Added image uploads and campaign backup and restore through ZIP archives.
 - Added a standalone application build for local use.
 
-[Unreleased]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v1.0.0...HEAD
+[Unreleased]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v1.1.0...HEAD
+[1.1.0]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v1.0.0...dndnotes/v1.1.0
 [1.0.0]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v0.2.0...dndnotes/v1.0.0
 [0.2.0]: https://github.com/tomasixys/DnD-Notes-Webapp/compare/dndnotes/v0.1.0...dndnotes/v0.2.0
 [0.1.0]: https://github.com/tomasixys/DnD-Notes-Webapp/releases/tag/dndnotes/v0.1.0

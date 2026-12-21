@@ -44,6 +44,8 @@ from app.routers import (
     changes,
     episodes,
     factions,
+    gallery,
+    maps,
     health,
     inventory,
     invitations,
@@ -52,6 +54,7 @@ from app.routers import (
     people,
     rolls,
     search,
+    tags,
     memberships,
     notifications,
 )
@@ -113,6 +116,7 @@ def create_app(
 
     application = FastAPI(
         title="Campaign Notes API",
+        version="1.1.0",
         lifespan=lifespan,
     )
     application.state.settings = settings
@@ -147,6 +151,8 @@ def create_app(
 
     application.include_router(campaigns.router)
     application.include_router(assets.router)
+    application.include_router(gallery.router)
+    application.include_router(maps.router)
     application.include_router(invitations.router)
     application.include_router(memberships.router)
     application.include_router(campaign_backups.router)
@@ -157,6 +163,7 @@ def create_app(
     application.include_router(factions.router)
     application.include_router(rolls.router)
     application.include_router(search.router)
+    application.include_router(tags.router)
     application.include_router(characters.router)
     application.include_router(changes.router)
     application.include_router(inventory.router)

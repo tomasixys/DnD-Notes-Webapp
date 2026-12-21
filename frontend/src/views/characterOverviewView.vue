@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ExpandableImage from "@/components/ExpandableImage.vue"
+import OperationStatus from "@/components/OperationStatus.vue"
+import { announce, useOperation } from "@/composables/useOperation"
+import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
 import { computed, onBeforeUnmount, reactive, ref } from "vue"
@@ -14,6 +18,9 @@ import {
   apiUrl,
 } from "@/apihelpers"
 import ConfirmationPopup from "@/components/ConfirmationPopup.vue"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCharacterContext } from "@/composables/useCharacterContext"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -28,6 +35,8 @@ import type {
 } from "@/types/DataTransferObjects"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const { progress, run } = useOperation()
+const confirmAction = useConfirmation()
 const router = useRouter()
 const {
   selectedCampaignId,
@@ -37,6 +46,7 @@ const {
   character,
   loading,
   errorMessage,
+  loadCharacter,
   setCharacter,
 } = useCharacterContext()
 
@@ -178,13 +188,14 @@ async function uploadPortrait(
   }
   const data = new FormData()
   data.append("image", portraitFile.value)
-  const response = await PutFormDataAPI<CharacterDto>(
+  const response = await run("Uploading portrait…", () => PutFormDataAPI<CharacterDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/characters/${currentCharacter.person.id}/image`,
       currentCharacter.revision,
     ),
     data,
-  )
+  ))
+  if (!response) return null
   if (isApiFailure(response)) {
     formError.value = "The character was saved, but the portrait upload failed."
     return null
@@ -208,18 +219,21 @@ async function createCharacter() {
     appearance: form.appearance.trim(),
     makeActive: true,
   }
-  const response = await PostAPI<CharacterDto>(
+  const response = await run("Creating character…", () => PostAPI<CharacterDto>(
     `campaigns/${selectedCampaignId.value}/characters`,
     payload,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     formError.value = "The character could not be created."
     return
   }
 
+  formError.value = ""
   let savedCharacter = response
   const uploadedCharacter = await uploadPortrait(savedCharacter)
   if (uploadedCharacter) savedCharacter = uploadedCharacter
+  if (!formError.value) announce("Character saved.")
   setCharacter(savedCharacter)
   setCampaignActiveCharacter(
     selectedCampaignId.value,
@@ -241,24 +255,28 @@ async function updateCharacter() {
     shortBio: form.shortBio.trim(),
     appearance: form.appearance.trim(),
   }
-  const response = await PutAPI<CharacterDto>(
+  const current = character.value
+  const response = await run("Saving character…", () => PutAPI<CharacterDto>(
     withExpectedRevision(
-      `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}`,
-      character.value.revision,
+      `campaigns/${selectedCampaignId.value}/characters/${current.person.id}`,
+      current.revision,
       {
-        expected_person_revision: character.value.person.revision,
+        expected_person_revision: current.person.revision,
       },
     ),
     payload,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     formError.value = "The character could not be updated."
     return
   }
 
+  formError.value = ""
   let savedCharacter = response
   const uploadedCharacter = await uploadPortrait(savedCharacter)
   if (uploadedCharacter) savedCharacter = uploadedCharacter
+  if (!formError.value) announce("Character saved.")
   setCharacter(savedCharacter)
   if (savedCharacter.isActive) {
     setCampaignActiveCharacter(selectedCampaignId.value, savedCharacter.person.id, savedCharacter.person.name)
@@ -273,7 +291,11 @@ async function activateCharacter() {
     `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}/activate`,
     {},
   )
-  if (!isApiFailure(response)) {
+  if (isApiFailure(response)) {
+    formError.value = response.message
+  } else {
+    formError.value = ""
+    announce("Active character changed.")
     setCharacter(response)
     setCampaignActiveCharacter(
       selectedCampaignId.value,
@@ -285,7 +307,7 @@ async function activateCharacter() {
 
 async function removePortrait() {
   if (!selectedCampaignId.value || !character.value) return
-  if (!window.confirm(`Remove the portrait for “${character.value.person.name}”?`)) return
+  if (!await confirmAction("Remove portrait?", "Remove portrait", `Remove the portrait for “${character.value.person.name}”?`)) return
   const response = await DeleteAPI<CharacterDto>(
     withExpectedRevision(
       `campaigns/${selectedCampaignId.value}/characters/${character.value.person.id}/image`,
@@ -293,7 +315,11 @@ async function removePortrait() {
     ),
   )
   if (isApiFailure(response)) formError.value = response.message
-  else setCharacter(response)
+  else {
+    formError.value = ""
+    setCharacter(response)
+    announce("Portrait removed.")
+  }
 }
 
 async function deleteProfile() {
@@ -305,7 +331,11 @@ async function deleteProfile() {
       character.value.revision,
     ),
   )
-  if (isApiFailure(response)) return
+  if (isApiFailure(response)) {
+    formError.value = response.message
+    return
+  }
+  announce("Character profile deleted.")
   setCharacter(response.activeCharacter)
   setCampaignActiveCharacter(
     selectedCampaignId.value,
@@ -323,13 +353,15 @@ onBeforeUnmount(resetPortraitPreview)
 useDraftGuard(
   () => mode.value !== "details",
   () => [form, sourcePersonId.value],
-  { hasFile: () => !!portraitFile.value },
+  { saving: () => !!progress.value, hasFile: () => !!portraitFile.value },
 )
 
 useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
   { campaignId: selectedCampaignId.value, resourceType: "character", resourceId: mode.value === "edit" ? character.value?.person.id ?? null : null, revision: character.value?.revision },
   { campaignId: selectedCampaignId.value, resourceType: "person", resourceId: mode.value === "edit" ? character.value?.person.id ?? null : null, revision: character.value?.person.revision },
 ] : [])
+
+provideTagSuggestions(() => mode.value !== "details")
 </script>
 
 <template>
@@ -348,6 +380,8 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         New character
       </button>
     </header>
+    <OperationStatus :label="progress" />
+    <p v-if="formError && mode === 'details'" role="alert" class="form-error">{{ formError }}</p>
 
     <article v-if="loading" class="resource-detail-panel">
       <p class="empty-text">Loading character…</p>
@@ -367,7 +401,12 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
         <h3>{{ mode === "create" ? "Character profile" : character?.person.name }}</h3>
       </header>
 
+      <p class="sharing-notice">
+        Everyone in the campaign can see this profile, including the portrait, biography and tags.
+        For private details, use Notes or Backstory and choose Only me before saving.
+      </p>
       <form
+        :inert="!!progress"
         class="resource-form character-form"
         @submit.prevent="mode === 'create' ? createCharacter() : updateCharacter()"
       >
@@ -400,14 +439,12 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
               Role
               <input v-model="form.role" type="text" placeholder="Wizard, fighter, cleric…" />
             </label>
-            <label>
-              Faction
-              <input v-model="form.faction" type="text" />
-            </label>
-            <label>
-              Location
-              <input v-model="form.location" type="text" />
-            </label>
+            <TagInput
+              v-model="form.faction" label="Faction" relationship="faction"
+            />
+            <TagInput
+              v-model="form.location" label="Location" relationship="location"
+            />
           </div>
 
           <label>
@@ -415,10 +452,10 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
             <textarea v-model="form.description" rows="5" />
           </label>
 
-          <label>
-            Tags
-            <input v-model="form.tags" type="text" placeholder="player character, wizard, academy" />
-          </label>
+          <TagInput
+            v-model="form.tags" label="Tags"
+            placeholder="player character, wizard, academy"
+          />
         </template>
 
         <label>
@@ -440,7 +477,7 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
           />
         </label>
 
-        <img
+        <ExpandableImage
           v-if="portraitUrl"
           class="character-form-portrait"
           :src="portraitUrl"
@@ -549,10 +586,14 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
           :tag="tag"
         />
       </div>
+      <IncomingLinks type="person" :id="character.person.id" />
     </article>
 
     <article v-else class="resource-detail-panel character-empty-state">
-      <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
+      <div v-if="errorMessage" role="alert">
+        <p class="form-error">{{ errorMessage }}</p>
+        <button type="button" @click="loadCharacter">Retry</button>
+      </div>
       <template v-else>
         <p class="resource-detail-kicker">No active character</p>
         <h3>Create your campaign character</h3>
@@ -572,10 +613,20 @@ useResourceEditor(() => selectedCampaignId.value && mode.value !== "details" ? [
     <ConfirmationPopup
       v-if="showDeletePopup && character && canWriteCharacter"
       title="Delete character profile?"
-      :message="`Delete ${character.person.name}'s profile, notes, and backstory? The People entry will remain.`"
+      :message="`Delete ${character.person.name}'s profile, notes, and backstory? The People entry and its gallery images will remain.`"
       confirm-text="Delete profile"
       @confirm="deleteProfile"
       @cancel="showDeletePopup = false"
     />
   </section>
 </template>
+
+<style scoped>
+.sharing-notice {
+  max-width: 70ch;
+  padding: 0.8rem 1rem;
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-bg-soft);
+  line-height: 1.5;
+}
+</style>

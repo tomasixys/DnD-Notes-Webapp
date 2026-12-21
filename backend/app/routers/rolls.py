@@ -57,3 +57,16 @@ def delete_episode_rolls(
         episode_id,
         expected_roll_revision,
     )
+
+
+@router.delete("/sessions/{episode_id}/last")
+def delete_last_roll(
+    episode_id: int,
+    context: CampaignContext = Depends(get_shared_write_context),
+    expected_roll_revision: int = Query(..., ge=1),
+) -> RollMutationResponse:
+    return RollService(context).delete_for_episode(
+        episode_id,
+        expected_roll_revision,
+        last_only=True,
+    )

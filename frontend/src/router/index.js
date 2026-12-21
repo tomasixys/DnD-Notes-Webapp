@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useCampaignStore } from "@/stores/campaignStore"
 import { useAuthStore } from "@/stores/authStore"
 
 const pendingCampaignInvitationKey = "pendingCampaignInvitationToken"
@@ -191,6 +192,12 @@ const router = createRouter({
           meta: { label: 'Notes' },
         },
         {
+          path: 'images',
+          name: 'CharacterImages',
+          component: () => import('../views/characterImagesView.vue'),
+          meta: { label: 'Images' },
+        },
+        {
           path: 'backstory/:noteId?',
           name: 'CharacterBackstory',
           component: () => import('../views/characterNotesView.vue'),
@@ -223,6 +230,24 @@ const router = createRouter({
         name: "SessionRolls",
         params: { id: route.params.id },
       }),
+    },
+    {
+      path: "/gallery",
+      meta: { requiresAuth: true },
+      children: [
+        {
+          path: "",
+          name: "Gallery",
+          component: () => import("../views/galleryView.vue"),
+          meta: { label: "Images" },
+        },
+        {
+          path: "maps/:mapId(\\d+)?",
+          name: "Maps",
+          component: () => import("../views/mapsView.vue"),
+          meta: { label: "Maps" },
+        },
+      ],
     },
     {
       path: "/search",
@@ -284,6 +309,34 @@ router.beforeEach(async (to) => {
   ) {
     return safeRedirectTarget(to.query.redirect)
   }
+
+  if (!to.meta.requiresAuth || to.meta.accountPage || to.meta.authPage) return
+  const { campaigns, selectedCampaign } = useCampaignStore()
+  const requested = to.query.campaign
+  if (requested !== undefined) {
+    // Compare the complete string so duplicate, malformed and foreign IDs fail closed.
+    if (!campaigns.value.some(campaign => String(campaign.id) === requested)) {
+      return { name: "AccessDenied", query: { reason: "campaign" } }
+    }
+    return
+  }
+
+  if (selectedCampaign.value) {
+    return {
+      path: to.path,
+      query: { ...to.query, campaign: selectedCampaign.value.id },
+      hash: to.hash,
+    }
+  }
+  if (to.name !== "Dashboard") return { name: "Dashboard" }
+})
+
+// Route guards (including unsaved drafts) must finish before the store changes.
+router.afterEach((to, _from, failure) => {
+  if (failure || !to.meta.requiresAuth || to.meta.accountPage || to.meta.authPage) return
+  const { campaigns, selectCampaign, selectedCampaignId } = useCampaignStore()
+  const campaign = campaigns.value.find(item => String(item.id) === to.query.campaign)
+  if (campaign && campaign.id !== selectedCampaignId.value) selectCampaign(campaign.id)
 })
 
 export default router

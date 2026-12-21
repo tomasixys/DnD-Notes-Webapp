@@ -2,6 +2,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
+from sqlmodel import select
 
 from app.authorization.enums import CampaignCapability
 from app.authorization.resource_policy import (
@@ -9,7 +10,10 @@ from app.authorization.resource_policy import (
     ResourceAccessPolicy,
 )
 from app.models.api import ResourceTagRead
-from app.models.database import Tag
+from app.models.api.tag import IncomingLink, ResourceLinks, TagSuggestion
+from app.models.database import CampaignMap, Tag
+from app.tags.discovery import assigned_labels, incoming_links, resource_index
+from app.tags.syntax import clean_tag_label, normalize_tag_label
 from app.models.enums import RelationshipType, ResourceType
 from app.authorization.context import CampaignContext
 from app.tags.queries import get_assigned_tags, get_references_by_target
@@ -42,6 +46,59 @@ class TagService:
         self.context = context
         self.db = context.db
         self.policy = ResourceAccessPolicy(context)
+
+    def suggestions(self) -> list[TagSuggestion]:
+        self.context.require(CampaignCapability.SHARED_RESOURCE_READ)
+        campaign_id = self.context.campaign_id
+        index = resource_index(campaign_id)
+        # Match the resolver's normalization. A name that maps to two records
+        # cannot select one of them through the existing text format.
+        unique = {}
+        for kind, resource_id, label in self.db.exec(
+            select(index.c.kind, index.c.resource_id, index.c.label)
+        ):
+            key = (kind, normalize_tag_label(label))
+            if key in unique:
+                unique[key].ambiguous = True
+                unique[key].reference_id = None
+            else:
+                unique[key] = TagSuggestion(
+                    label=clean_tag_label(label), reference_type=kind, reference_id=resource_id,
+                )
+        suggestions = list(unique.values())
+        labels = {
+            normalize_tag_label(label): label
+            for label in self.db.exec(assigned_labels(index, campaign_id))
+        }
+        for tags in self.db.exec(select(CampaignMap.tags).where(
+            CampaignMap.campaign_id == campaign_id, CampaignMap.tags != "",
+        )):
+            for label in tags.split(","):
+                labels.setdefault(normalize_tag_label(label), label)
+        suggestions.extend(TagSuggestion(label=label) for label in labels.values())
+        return sorted(suggestions, key=lambda entry: (
+            normalize_tag_label(entry.label), entry.reference_type or "",
+        ))
+
+    def links(self, kind: ResourceType, resource_id: int) -> ResourceLinks:
+        self.context.require(CampaignCapability.SHARED_RESOURCE_READ)
+        campaign_id = self.context.campaign_id
+        index = resource_index(campaign_id, self.policy)
+        target = self.db.exec(
+            select(index.c.resource_id, index.c.parent_id).where(
+                index.c.kind == kind.value, index.c.resource_id == resource_id,
+            )
+        ).first()
+        if target is None:
+            raise HTTPException(status_code=404, detail="Entry not found")
+        rows = self.db.exec(incoming_links(index, campaign_id, kind, resource_id))
+        return ResourceLinks(parent_id=target.parent_id, incoming=[
+            IncomingLink(
+                resource_type=row.kind, resource_id=row.resource_id,
+                label=row.label, parent_id=row.parent_id, relationship=row.relationship_type,
+            )
+            for row in rows
+        ])
 
     def read_many(
         self,

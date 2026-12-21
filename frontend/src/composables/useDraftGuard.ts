@@ -26,7 +26,7 @@ export function useDraftGuard(
     return !dirty.value || window.confirm(options.message ?? "Discard unsaved changes?")
   }
 
-  onBeforeRouteUpdate((to, from) => to.path === from.path || canDiscard())
+  onBeforeRouteUpdate((to, from) => (to.path === from.path && to.query.campaign === from.query.campaign) || canDiscard())
   onBeforeRouteLeave(to => to.meta.authPage === true || canDiscard())
   watch(dirty, (unsaved, _, onCleanup) => {
     if (!unsaved) return

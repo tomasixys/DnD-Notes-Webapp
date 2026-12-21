@@ -35,6 +35,7 @@ from app.services.character_notes import (
 from app.services.characters import CharacterService
 from app.services.people import PersonService
 from app.services.search import SearchService
+from app.services.tags import TagService
 from tests.authorization_helpers import campaign_context, create_user
 
 
@@ -220,6 +221,44 @@ class ResourceVisibilityTests(unittest.TestCase):
                 "Owner was explicitly invited",
                 updated_by_owner.title,
             )
+
+    def test_discovery_filters_both_ends_and_keeps_personal_labels_out_of_suggestions(self):
+        with Session(self.engine) as db:
+            owner, member, viewer, person_id = self._campaign_actors(db)
+            hidden = CharacterNoteService(member).create(person_id, CharacterNoteData(
+                title="Secret plan", visibility=ResourceVisibility.PRIVATE,
+                tags=["secret keyword", "person:Nalia"],
+            ))
+            shared = BackstoryNoteService(member).create(person_id, CharacterNoteData(
+                title="Origins", tags=["shared keyword", "person:Nalia"],
+            ))
+            restricted = CharacterNoteService(member).create(person_id, CharacterNoteData(
+                title="Alliance", visibility=ResourceVisibility.RESTRICTED,
+                grants=[CharacterNoteGrantData(user_id=viewer.user.id, permission=ResourceGrantPermission.READ)],
+                tags=["secret keyword", "person:Nalia"],
+            ))
+            other = campaign_context(db, Campaign(name="Elsewhere"))
+            PersonService(other).create(PersonData(name="Stranger", tags=["foreign"]))
+            for actor in (owner, member, viewer):
+                labels = {item.label for item in TagService(actor).suggestions()}
+                self.assertEqual({"Nalia", "Origins", "shared keyword"}, labels)
+            for actor, expected in (
+                (owner, {"Origins"}), (viewer, {"Origins", "Alliance"}),
+                (member, {"Origins", "Alliance", "Secret plan"}),
+            ):
+                incoming = TagService(actor).links(ResourceType.PERSON, person_id).incoming
+                self.assertEqual(expected, {item.label for item in incoming})
+                self.assertTrue(all(item.parent_id == person_id for item in incoming))
+            for actor in (owner, viewer, other):
+                with self.assertRaises(HTTPException) as denied:
+                    TagService(actor).links(ResourceType.CHARACTER_NOTE, hidden.id)
+                self.assertEqual(404, denied.exception.status_code)
+            self.assertEqual(person_id, TagService(viewer).links(
+                ResourceType.CHARACTER_NOTE, restricted.id,
+            ).parent_id)
+            self.assertEqual(person_id, TagService(owner).links(
+                ResourceType.BACKSTORY_NOTE, shared.id,
+            ).parent_id)
 
     def test_search_tags_and_counts_do_not_reveal_hidden_notes(self):
         with Session(self.engine) as db:

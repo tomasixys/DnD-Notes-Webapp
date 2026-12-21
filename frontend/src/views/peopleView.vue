@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { reactive } from "vue"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -8,7 +12,7 @@ import { ViewModes } from "@/types/viewTypes"
 import { RouterLink } from "vue-router"
 import { useCampaignStore } from "@/stores/campaignStore"
 
-const { setCampaignActiveCharacter } = useCampaignStore()
+const { selectedCampaignId, setCampaignActiveCharacter } = useCampaignStore()
 const { canWriteSharedResources, canWriteCharacterFor } = useCampaignAuthorization()
 
 const personForm = reactive({
@@ -36,8 +40,8 @@ const {
     tags: parseTags(personForm.tags),
   }),
   deletionWarning: person => person.characterProfileAvailable
-    ? `Delete “${person.name}” and the linked character profile, portrait, notes and backstory?`
-    : `Delete “${person.name}”?`,
+    ? `Delete “${person.name}” and the linked character profile, portrait, images, notes and backstory?`
+    : `Delete “${person.name}” and its images?`,
   afterDelete: person => {
     if (person.isActiveCharacter) setCampaignActiveCharacter(person.campaignId, null)
   },
@@ -85,6 +89,8 @@ function parseTags(tags: string) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 }
+
+provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
 </script>
 
 <template>
@@ -200,23 +206,15 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Faction
-              <input
-                v-model="personForm.faction"
-                type="text"
-                placeholder="Dragon Order, Beggars, Talmira's Church..."
-              />
-            </label>
+            <TagInput
+              v-model="personForm.faction" label="Faction" relationship="faction"
+              placeholder="Dragon Order, Beggars, Talmira's Church..."
+            />
 
-            <label>
-              Location
-              <input
-                v-model="personForm.location"
-                type="text"
-                placeholder="Gernanti magic academy, docks, mainland..."
-              />
-            </label>
+            <TagInput
+              v-model="personForm.location" label="Location" relationship="location"
+              placeholder="Gernanti magic academy, docks, mainland..."
+            />
 
             <label>
               Description
@@ -227,14 +225,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Tags
-              <input
-                v-model="personForm.tags"
-                type="text"
-                placeholder="ally, enemy, academy, recurring"
-              />
-            </label>
+            <TagInput
+              v-model="personForm.tags" label="Tags"
+              placeholder="ally, enemy, academy, recurring"
+            />
 
             <div class="resource-form-actions">
               <button type="submit">
@@ -269,6 +263,7 @@ function parseTags(tags: string) {
                 class="button-link"
                 :to="{
                   name: 'CharacterOverview',
+                  query: { campaign: selectedCampaignId },
                   params: { personId: selectedEntry.id },
                 }"
               >
@@ -341,6 +336,8 @@ function parseTags(tags: string) {
               :tag="tag"
             />
           </div>
+          <ResourceImages type="person" :id="selectedEntry.id" />
+          <IncomingLinks type="person" :id="selectedEntry.id" />
         </template>
 
         <p v-else-if="entryIdFromUrl" role="alert">This person is unavailable in this campaign.</p>

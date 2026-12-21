@@ -245,6 +245,7 @@ class LocationService:
             RelationshipType.PART_OF,
         )
         return CampaignBackupLocation(
+            backup_id=location.id,
             name=location.name,
             type=location.type,
             parent_location=relationship.label if relationship else "",

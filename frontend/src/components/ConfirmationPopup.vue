@@ -21,6 +21,7 @@ const emit = defineEmits<{
     <template #footer>
       <button
         type="button"
+        autofocus
         class="secondary"
         @click="emit('cancel')"
       >

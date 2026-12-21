@@ -29,6 +29,7 @@ function parseChangelog(source: string): Release[] {
 
   for (const sourceLine of source.split(/\r?\n/)) {
     const line = sourceLine.trim()
+    if (/^\[[^\]]+\]:/.test(line)) continue
     if (line.startsWith("## ")) {
       release = {
         heading: plainMarkdown(line.slice(3)),
@@ -56,7 +57,7 @@ function parseChangelog(source: string): Release[] {
     }
   }
 
-  return releases
+  return releases.filter(entry => entry.groups.some(section => section.items.length))
 }
 
 const releases = parseChangelog(changelogSource)

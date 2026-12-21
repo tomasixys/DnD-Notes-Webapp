@@ -7,3 +7,5 @@ export const resourceTypes = [
   "backstory_note",
 ] as const
 export type ResourceType = typeof resourceTypes[number]
+
+export type SearchResourceType = ResourceType | "inventory_item" | "map"

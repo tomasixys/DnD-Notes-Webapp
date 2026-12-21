@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted } from "vue"
+import { computed, ref, watch, onBeforeUnmount } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router"
 import { isApiFailure, PostAPI } from "@/apihelpers"
 import { useCampaignStore } from "@/stores/campaignStore"
 import { useSearchStore } from "@/stores/searchStore"
-import type { SearchResponseDto, SearchResultDto, SearchQueryDto} from "@/types/DataTransferObjects"
-import type { ResourceType } from "@/types/resourceTypes"
+import type { SearchResponseDto, SearchResultDto } from "@/types/DataTransferObjects"
+import { resourceRoute } from "@/utils/resourceLinks"
+import type { SearchResourceType } from "@/types/resourceTypes"
 
 const route = useRoute()
 const router = useRouter()
@@ -14,20 +15,21 @@ const { selectedCampaignId } = useCampaignStore()
 const { cacheSearch, getCachedSearch } = useSearchStore()
 
 const resourceOptions: Array<{
-  type: ResourceType
+  type: SearchResourceType
   label: string
-  routeName: string
 }> = [
-  { type: "session",  label: "Sessions",  routeName: "SessionNotes" },
-  { type: "person",   label: "People",    routeName: "People" },
-  { type: "location", label: "Locations", routeName: "Locations" },
-  { type: "faction",  label: "Factions",  routeName: "Factions" },
-  { type: "character_note", label: "Character notes", routeName: "CharacterNotes" },
-  { type: "backstory_note", label: "Backstory", routeName: "CharacterBackstory" },
+  { type: "session",  label: "Sessions" },
+  { type: "person",   label: "People" },
+  { type: "location", label: "Locations" },
+  { type: "faction",  label: "Factions" },
+  { type: "character_note", label: "Character notes" },
+  { type: "backstory_note", label: "Backstory" },
+  { type: "inventory_item", label: "Inventory" },
+  { type: "map", label: "Maps" },
 ]
 
 const allResourceTypes = resourceOptions.map( (option) => option.type )
-const selectedResourceTypes = ref<ResourceType[]>([])
+const selectedResourceTypes = ref<SearchResourceType[]>([])
 const searchResults = ref<SearchResultDto[]>([])
 const searchInput = ref("")
 
@@ -36,7 +38,7 @@ const queryFromUrl = computed(() => {
   return (typeof query === "string") ? query.trim() : ""
 })
 
-const resourceTypesFromUrl = computed<ResourceType[]>(() => {
+const resourceTypesFromUrl = computed<SearchResourceType[]>(() => {
   const parameter = route.query.types
 
   if (typeof parameter !== "string" || !parameter.trim()) {
@@ -50,65 +52,41 @@ const resourceTypesFromUrl = computed<ResourceType[]>(() => {
   )
 })
 
-async function getSearchResults(query: string, resourceTypes: ResourceType[])
-{
-  if (!query || !selectedCampaignId.value) return
+const loading = ref(false)
+const searchError = ref("")
+let generation = 0
+onBeforeUnmount(() => { generation++ })
 
-  const searchQuery: SearchQueryDto = {
-    query: query,
-    resourceTypes: resourceTypes,
-  }
+async function getSearchResults() {
+  const request = ++generation
+  const campaignId = selectedCampaignId.value
+  const query = queryFromUrl.value
+  const resourceTypes = resourceTypesFromUrl.value
+  searchError.value = ""
+  loading.value = false
+  searchResults.value = []
+  if (!query || !campaignId) return
 
-  console.log("Performing search with query:", searchQuery)
-
-  const cachedResponse = getCachedSearch(selectedCampaignId.value, searchQuery.query, searchQuery.resourceTypes)
-  if (cachedResponse) {
-    console.log("Using cached search results.")
-    searchResults.value = cachedResponse.results
+  const cached = getCachedSearch(campaignId, query, resourceTypes)
+  if (cached) {
+    searchResults.value = cached.results
     return
   }
 
+  loading.value = true
   const response = await PostAPI<SearchResponseDto>(
-    `campaigns/${selectedCampaignId.value}/search`,
-    searchQuery,
+    `campaigns/${campaignId}/search`,
+    { query, resourceTypes },
   )
-  if (isApiFailure(response)) {
-    console.error("Search API request failed:", response.error)
+  if (request !== generation || campaignId !== selectedCampaignId.value) return
+  loading.value = false
+  if (isApiFailure(response) || !Array.isArray(response?.results)) {
+    searchError.value = "Search could not load results. Try again."
     return
   }
-  const responseDto = response
 
-  console.log("Search API response:", responseDto)
-
-  if (responseDto.query !== searchQuery.query) {
-    console.warn("Search response query does not match request query.")
-  }
-  if (responseDto.totalCount === 0) {
-    console.warn("Search response returned no results.")
-  }
-
-  const matchedResults = responseDto.results
-    .sort(
-      (first, second) =>
-        second.relevance - first.relevance,
-    )
-
-    console.log("Matched results after filtering and sorting:", matchedResults)
-
-    cacheSearch(
-      selectedCampaignId.value,
-      searchQuery.query,
-      searchQuery.resourceTypes,
-      {
-        query: searchQuery.query,
-        searchedResourceTypes: searchQuery.resourceTypes,
-        totalCount: matchedResults.length,
-        results: matchedResults,
-      }
-    )
-    searchResults.value = matchedResults
-
-    console.log("Search results updated:", searchResults.value)
+  searchResults.value = [...response.results].sort((a, b) => b.relevance - a.relevance)
+  cacheSearch(campaignId, query, resourceTypes, { ...response, results: searchResults.value })
 }
 
 const groupedResults = computed(() => {
@@ -125,28 +103,18 @@ const groupedResults = computed(() => {
 const totalResultCount = computed(() => { return searchResults.value?.length ?? 0 })
 
 function getResultRoute(result: SearchResultDto) {
-  const resourceOption = resourceOptions.find((option) => option.type === result.resourceType)
-
-  if (
-    result.resourceType === "character_note"
-    || result.resourceType === "backstory_note"
-  ) {
-    return {
-      name: resourceOption?.routeName,
-      params: {
-        personId: result.parentResourceId ?? "",
-        noteId: result.resourceId,
-      },
-    }
+  if (result.resourceType === "map") {
+    return { name: "Maps", params: { mapId: result.resourceId }, query: { campaign: result.campaignId } }
   }
-
-  return {
-    name: resourceOption?.routeName,
-    params: { id: result.resourceId },
+  if (result.resourceType === "inventory_item") {
+    return { name: "Inventory", params: { id: result.resourceId }, query: { campaign: result.campaignId } }
   }
+  return resourceRoute(
+    result.campaignId, result.resourceType, result.resourceId, result.parentResourceId,
+  )
 }
 
-function normalizeResourceTypes(types: ResourceType[]) {
+function normalizeResourceTypes(types: SearchResourceType[]) {
   return allResourceTypes.filter((type) => types.includes(type))
 }
 
@@ -164,6 +132,7 @@ async function submitSearch() {
     name: "Search",
     query: {
       q: query,
+      campaign: selectedCampaignId.value,
       ...(allTypesSelected
         ? {}
         : { types: types.join(",") }),
@@ -181,10 +150,7 @@ watch(
     searchInput.value = queryFromUrl.value
     selectedResourceTypes.value = [...resourceTypesFromUrl.value]
 
-    void getSearchResults(
-      queryFromUrl.value,
-      resourceTypesFromUrl.value,
-    )
+    void getSearchResults()
   },
   { immediate: true },
 )
@@ -259,7 +225,12 @@ watch(
           </div>
         </form>
 
-        <p class="search-result-count">
+        <p v-if="loading" role="status">Searching…</p>
+        <div v-else-if="searchError" role="alert">
+          {{ searchError }}
+          <button type="button" @click="getSearchResults">Retry</button>
+        </div>
+        <p v-else-if="queryFromUrl" class="search-result-count" role="status">
           {{ totalResultCount }}
           {{
             totalResultCount === 1
@@ -308,7 +279,7 @@ watch(
           </section>
         </div>
 
-        <p v-else class="empty-text">
+        <p v-else-if="queryFromUrl && !loading && !searchError" class="empty-text">
           No matching entries were found.
         </p>
       </template>

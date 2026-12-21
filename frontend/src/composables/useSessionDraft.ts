@@ -62,7 +62,7 @@ export function useSessionDraft(selectedSessionId: ComputedRef<number | null>) {
     if (draft.value?.saving) return false
     return !dirty.value || window.confirm("Discard unsaved session notes?")
   }
-  onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || canDiscard())
+  onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id && to.query.campaign === from.query.campaign) || canDiscard())
   onBeforeRouteLeave(to => to.meta.authPage === true || canDiscard())
 
   // Only discard after navigation succeeds, including browser Back and Forward.

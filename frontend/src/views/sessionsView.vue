@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRecentEntries } from "@/stores/recentEntries"
 import { computed, provide, ref, watch } from "vue"
 import { RouterView, useRoute, useRouter } from "vue-router"
 
@@ -33,6 +34,9 @@ const selectedSessionId = computed(() => {
 const selectedSession = computed(() =>
   sessions.value.find((session) => session.id === selectedSessionId.value) ?? null,
 )
+const recent = useRecentEntries()
+recent.track("SessionNotes", () => selectedSession.value)
+
 const selectedSessionNumber = computed(() => {
   const index = sessions.value.findIndex(
     (session) => session.id === selectedSessionId.value,
@@ -74,6 +78,7 @@ function upsertSession(session: SessionListItemDto) {
 }
 
 function removeSession(sessionId: number) {
+  recent.forget("SessionNotes", sessionId)
   sessions.value = removeById(sessions.value, sessionId)
 }
 
@@ -86,6 +91,14 @@ async function openSession(sessionId: number, replace = false) {
   }
   if (replace) await router.replace(destination)
   else await router.push(destination)
+}
+
+function selectSession(event: Event) {
+  const picker = event.currentTarget as HTMLSelectElement
+  const nextId = Number(picker.value)
+  // Let the route update the picker only after the draft guard accepts navigation.
+  picker.value = String(selectedSession.value?.id ?? "")
+  void openSession(nextId)
 }
 
 async function replaceWithFirstSession() {
@@ -132,7 +145,19 @@ watch([selectedSessionId, sessions], ([id, list]) => {
       <button type="button" @click="loadSessions">Retry</button>
     </div>
     <div v-else class="resource-layout">
-      <aside class="resource-list-panel">
+      <select
+        v-if="sessions.length"
+        class="session-picker"
+        aria-label="Select session"
+        :value="selectedSession?.id ?? ''"
+        @change="selectSession"
+      >
+        <option v-if="!selectedSession" value="" disabled>Select session</option>
+        <option v-for="(session, index) in sessions" :key="session.id" :value="session.id">
+          #{{ sessions.length - index }} · {{ session.title }} · {{ session.date }}
+        </option>
+      </select>
+      <aside class="resource-list-panel" :class="{ 'has-sessions': sessions.length }">
         <div class="resource-list-header">
           <h3>Session list</h3>
           <span>{{ sessions.length }}</span>
@@ -167,3 +192,27 @@ watch([selectedSessionId, sessions], ([id, list]) => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.session-picker {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .session-picker {
+    display: block;
+    appearance: auto;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
+  .resource-list-panel.has-sessions {
+    display: none;
+  }
+
+  .resource-layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+}
+</style>

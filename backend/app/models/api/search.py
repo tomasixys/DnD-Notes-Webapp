@@ -1,8 +1,12 @@
 from dataclasses import dataclass
+from typing import Literal
 
 from sqlmodel import Field, SQLModel
 
 from app.models.enums import ResourceType
+
+
+SearchResourceType = ResourceType | Literal["inventory_item", "map"]
 
 
 @dataclass(frozen=True)
@@ -19,7 +23,7 @@ class SearchQueryDto(SQLModel):
 
 class SearchResultDto(SQLModel):
     campaign_id: int
-    resource_type: ResourceType
+    resource_type: SearchResourceType
     resource_id: int
     parent_resource_id: int | None = None
     title: str
@@ -31,6 +35,6 @@ class SearchResultDto(SQLModel):
 
 class SearchResponseDto(SQLModel):
     query: str
-    searched_resource_types: list[ResourceType] = Field(default_factory=list)
+    searched_resource_types: list[SearchResourceType] = Field(default_factory=list)
     total_count: int
     results: list[SearchResultDto] = Field(default_factory=list)

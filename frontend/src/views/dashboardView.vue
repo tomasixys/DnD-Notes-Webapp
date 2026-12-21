@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import ExpandableImage from "@/components/ExpandableImage.vue"
+import OperationStatus from "@/components/OperationStatus.vue"
+import { announce, useOperation } from "@/composables/useOperation"
+import { useConfirmation } from "@/composables/useConfirmation"
 import { useDraftGuard } from "@/composables/useDraftGuard"
 import { useResourceEditor } from "@/composables/useResourceEditor"
-import { reactive, computed, ref, onBeforeMount } from "vue"
+import { recentLabels, useRecentEntries } from "@/stores/recentEntries"
+import { RouterLink, useRouter } from "vue-router"
+import { reactive, ref, onBeforeMount, onBeforeUnmount } from "vue"
 import type {
   CampaignCapability,
   CampaignsDto,
@@ -9,7 +15,6 @@ import type {
 } from "@/types/DataTransferObjects";
 import { ViewModes } from "@/types/viewTypes";
 import {
-  apiUrl,
   DeleteAPI,
   DownloadAPI,
   GetAPI,
@@ -19,23 +24,22 @@ import {
 } from "@/apihelpers";
 import { useCampaignStore } from "@/stores/campaignStore";
 import { withExpectedRevision } from "@/utils/concurrency";
-import ConfirmationPopup from "../components/ConfirmationPopup.vue";
 
 import { useAuthStore } from "@/stores/authStore"
+const { progress, run } = useOperation()
+const confirmAction = useConfirmation()
+const router = useRouter()
+const recentEntries = useRecentEntries().read()
 const auth = useAuthStore()
 
 const {
   campaigns,
-    selectedCampaignId,
-    selectedCampaign,
-    selectedCampaignImageUrl,
-    selectedCampaignBannerUrl,
-    hasSelectedCampaign,
-    setCampaigns,
-    upsertCampaign,
-    removeCampaign,
-    selectCampaign,
-    clearSelectedCampaign,
+  selectedCampaignId,
+  selectedCampaign,
+  selectedCampaignImageUrl,
+  setCampaigns,
+  upsertCampaign,
+  removeCampaign,
 } = useCampaignStore()
 
 const defaultCampaigndto: CampaignsDto = {
@@ -54,6 +58,7 @@ const defaultCampaigndto: CampaignsDto = {
   capabilities: [],
 }
 
+const refreshFailed = ref(false)
 const requestError = ref("")
 const viewMode = ref<ViewModes>(ViewModes.Current)
 const newCampaign = reactive<CampaignsDto>({ ...defaultCampaigndto })
@@ -61,8 +66,6 @@ const editingCampaignId = ref<number | null>(null)
 
 const newCampaignImageFile = ref<File | null>(null)
 const newCampaignBannerFile = ref<File | null>(null)
-
-const showDeleteCampaignPopup = ref(false)
 
 function campaignCan(
   campaign: CampaignsDto,
@@ -77,10 +80,9 @@ function clearNewCampaignForm() {
   newCampaignBannerFile.value = null
 }
 
-
-onBeforeMount(async () => {
-  await fetchCampaigns();
-})
+let active = true
+onBeforeMount(fetchCampaigns)
+onBeforeUnmount(() => { active = false })
 
 function showCurrentCampaign() {
   viewMode.value = ViewModes.Current
@@ -97,14 +99,13 @@ function showNewCampaignForm() {
 }
 
 function showEditCampaignForm(campaignId: number) {
-  selectCampaign(campaignId)
-
+  const campaign = campaigns.value.find(entry => entry.id === campaignId)
+  if (!campaign || !campaignCan(campaign, "campaign.update")) return
   editingCampaignId.value = campaignId
-
-  newCampaign.revision = selectedCampaign.value?.revision ?? 1
-  newCampaign.name = selectedCampaign.value?.name ?? ""
-  newCampaign.playerCharacter = selectedCampaign.value?.playerCharacter ?? ""
-  newCampaign.description = selectedCampaign.value?.description ?? ""
+  newCampaign.revision = campaign.revision
+  newCampaign.name = campaign.name
+  newCampaign.playerCharacter = campaign.playerCharacter
+  newCampaign.description = campaign.description
   newCampaignImageFile.value = null
   newCampaignBannerFile.value = null
 
@@ -112,11 +113,9 @@ function showEditCampaignForm(campaignId: number) {
 }
 
 function switchCampaign(campaignId: number) {
-  selectCampaign(campaignId)
   viewMode.value = ViewModes.Current
+  void router.push({ name: "Dashboard", query: { campaign: campaignId } })
 }
-
-
 
 async function submitCampaign() {
   requestError.value = ""
@@ -151,17 +150,17 @@ function buildCampaignFormData(): FormData {
 
 async function fetchCampaigns() {
   requestError.value = ""
-    const response = await GetAPI<CampaignsDto[]>("campaigns")
-
-    if (isApiFailure(response)) {
-        requestError.value = "Could not fetch campaign data. " + response.message
-        return
-    }
-    if (!Array.isArray(response)) {
-        requestError.value = "Failed to fetch campaigns: Response is not an array"
-        return
-    }
-    setCampaigns(response)
+  refreshFailed.value = false
+  const response = await GetAPI<CampaignsDto[]>("campaigns")
+  if (!active) return
+  if (isApiFailure(response) || !Array.isArray(response)) {
+    refreshFailed.value = true
+    return
+  }
+  setCampaigns(response)
+  if (String(selectedCampaignId.value ?? "") !== (router.currentRoute.value.query.campaign ?? "")) {
+    await router.replace({ name: "Dashboard", query: { campaign: selectedCampaignId.value ?? undefined } })
+  }
 }
 
 async function createCampaign() {
@@ -170,10 +169,11 @@ async function createCampaign() {
 
   const campaign = buildCampaignFormData()
 
-  const response = await PostFormDataAPI<CampaignsDto>(
+  const response = await run("Creating campaign…", () => PostFormDataAPI<CampaignsDto>(
     "campaigns",
     campaign,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = "Could not create campaign data. " + response.message
     return
@@ -184,6 +184,7 @@ async function createCampaign() {
     return
   }
 
+  announce("Campaign created.")
   upsertCampaign(created)
   switchCampaign(created.id)
 
@@ -203,15 +204,17 @@ async function updateCampaign(campaignId: number) {
     String(currentCampaign.revision),
   )
 
-  const response = await PutFormDataAPI<CampaignsDto>(
+  const response = await run("Saving campaign…", () => PutFormDataAPI<CampaignsDto>(
     `campaigns/${campaignId}`,
     campaign,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = "Could not update campaign data. " + response.message
     return
   }
   const updatedCampaign = response;
+  announce("Campaign saved.")
   upsertCampaign(updatedCampaign)
   switchCampaign(updatedCampaign.id)
 
@@ -221,30 +224,36 @@ async function updateCampaign(campaignId: number) {
 async function deleteCampaign(campaignId: number) {
   requestError.value = ""
   const campaign = campaigns.value.find((entry) => entry.id === campaignId)
-  if (!campaign) return
-  const response = await DeleteAPI<DeleteResponseDto>(
+  if (!campaign || !campaignCan(campaign, "campaign.delete")) return
+  if (!await confirmAction("Delete campaign?", "Delete campaign", `Delete campaign “${campaign.name}” and all associated entries? This cannot be undone.`)) return
+  const response = await run("Deleting campaign…", () => DeleteAPI<DeleteResponseDto>(
     withExpectedRevision(
       `campaigns/${campaignId}`,
       campaign.revision,
     ),
-  )
+  ))
+  if (!response) return
 
   if (isApiFailure(response)) {
     requestError.value = "Could not delete campaign data. " + response.message
     return
   }
+  announce("Campaign deleted.")
   removeCampaign(response.deletedId)
+  await router.replace({ name: "Dashboard", query: { campaign: selectedCampaignId.value ?? undefined } })
 }
 
 async function exportCampaign(campaignId: number) {
   requestError.value = ""
-  const response = await DownloadAPI(
+  const response = await run("Exporting backup…", () => DownloadAPI(
     `campaigns/${campaignId}/backup/export`,
-  )
+  ))
+  if (!response) return
   if (isApiFailure(response)) {
     requestError.value = "Could not export campaign data. " + response.message
     return
   }
+  announce("Backup download started.")
 }
 
 async function importCampaign() {
@@ -260,14 +269,16 @@ async function importCampaign() {
     const formData = new FormData()
     formData.append("backup", file)
 
-    const response = await PostFormDataAPI<CampaignsDto>(
+    const response = await run("Importing backup…", () => PostFormDataAPI<CampaignsDto>(
       "campaigns/backup/import",
       formData,
-    )
+    ))
+    if (!response) return
     if (isApiFailure(response)) {
       requestError.value = "Could not import campaign data. " + response.message
       return
     }
+    announce("Campaign imported.")
     upsertCampaign(response)
     switchCampaign(response.id)
   }
@@ -284,27 +295,10 @@ function onCampaignBannerSelected(event: Event) {
   newCampaignBannerFile.value = input.files?.[0] ?? null
 }
 
-const campaignImagePreviewUrl = computed(() => {
-  if (newCampaignImageFile.value) {
-    return URL.createObjectURL(newCampaignImageFile.value)
-  }
-
-  return selectedCampaignImageUrl.value ?? ""
-})
-
-const campaignBannerPreviewUrl = computed(() => {
-  if (newCampaignBannerFile.value) {
-    return URL.createObjectURL(newCampaignBannerFile.value)
-  }
-
-  return selectedCampaignBannerUrl.value ?? ""
-})
-
-
 useDraftGuard(
   () => viewMode.value === ViewModes.Create || viewMode.value === ViewModes.Edit,
   () => newCampaign,
-  { hasFile: () => !!newCampaignImageFile.value || !!newCampaignBannerFile.value },
+  { saving: () => !!progress.value, hasFile: () => !!newCampaignImageFile.value || !!newCampaignBannerFile.value },
 )
 
 useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value === ViewModes.Edit) ? [{
@@ -321,17 +315,22 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
       <h2>Campaign Dashboard</h2>
       <p>
         {{ selectedCampaign
-          ? "Manage your campaign or switch to a different."
+          ? "Continue playing or switch campaigns."
           : "Choose a campaign or start a new one."
         }}
       </p>
     </header>
+    <OperationStatus :label="progress" />
+    <div v-if="refreshFailed" role="alert">
+      Could not refresh campaigns.
+      <button type="button" @click="fetchCampaigns">Retry</button>
+    </div>
     <p v-if="requestError" role="alert" class="form-error">{{ requestError }}</p>
 
     <article v-if="viewMode === ViewModes.Current" class="dashboard-card">
       <template v-if="selectedCampaign">
-        <div class="campaign-summary">
-          <img
+        <div class="campaign-summary" :class="{ illustrated: selectedCampaignImageUrl }">
+          <ExpandableImage
             v-if="selectedCampaignImageUrl"
             class="campaign-image"
             :src="selectedCampaignImageUrl"
@@ -340,6 +339,25 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
 
           <div class="campaign-info">
             <h3>{{ selectedCampaign.name }}</h3>
+            <div class="play-actions">
+              <RouterLink
+                class="button-link"
+                :to="{ name: 'SessionNotes', params: { id: '' }, query: { campaign: selectedCampaign.id } }"
+              >
+                {{ selectedCampaign.sessionCount ? "Resume latest session" : "Open sessions" }}
+              </RouterLink>
+              <RouterLink
+                v-if="selectedCampaign.activeCharacterPersonId || selectedCampaign.assignedCharacterPersonId"
+                class="button-link"
+                :to="{
+                  name: 'CharacterOverview',
+                  params: { personId: selectedCampaign.activeCharacterPersonId || selectedCampaign.assignedCharacterPersonId },
+                  query: { campaign: selectedCampaign.id },
+                }"
+              >
+                My character
+              </RouterLink>
+            </div>
 
             <p class="player-character">
               <strong>Player characters:</strong>
@@ -360,6 +378,18 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
             </p>
           </div>
         </div>
+
+        <nav v-if="recentEntries.length" class="recent-entries" aria-label="Recently opened">
+          <h4>Recently opened</h4>
+          <RouterLink
+            v-for="entry in recentEntries"
+            :key="`${entry.name}-${entry.id}`"
+            :to="{ name: entry.name, params: { id: entry.id }, query: { campaign: selectedCampaign.id } }"
+          >
+            <span>{{ recentLabels[entry.name] }}</span>
+            {{ entry.title }}
+          </RouterLink>
+        </nav>
 
         <div class="dashboard-actions">
           <button type="button" @click="showNewCampaignForm">
@@ -392,15 +422,14 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
         viewMode === ViewModes.Create
         || (
           viewMode === ViewModes.Edit
-          && selectedCampaign
-          && campaignCan(selectedCampaign, 'campaign.update')
+          && editingCampaignId
         )
       "
       class="dashboard-card"
     >
       <h3>{{ viewMode === ViewModes.Create ? "Start new campaign" : "Edit campaign" }}</h3>
 
-      <form class="campaign-form" @submit.prevent="submitCampaign">
+      <form :inert="!!progress" class="campaign-form" @submit.prevent="submitCampaign">
         <label>
           Campaign name
           <input
@@ -430,7 +459,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
         </label>
 
         <label>
-          Campaign image URL
+          Campaign image
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
@@ -438,7 +467,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
           />
         </label>
         <label>
-          Campaign banner URL
+          Campaign banner
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
@@ -463,7 +492,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
       </form>
     </article>
 
-    <article v-else-if="viewMode === ViewModes.Selection" class="dashboard-card">
+    <article :inert="!!progress" v-else-if="viewMode === ViewModes.Selection" class="dashboard-card">
       <h3>Campaign list</h3>
 
       <ul v-if="campaigns.length > 0" class="campaign-list">
@@ -516,7 +545,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
               v-if="campaignCan(campaign, 'campaign.delete')"
               type="button"
               class="danger"
-              @click="showDeleteCampaignPopup = true; selectCampaign(campaign.id)"
+              @click="deleteCampaign(campaign.id)"
             >
               Delete
             </button>
@@ -552,19 +581,6 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
       </div>
     </article>
 
-    <ConfirmationPopup
-      v-if="
-        showDeleteCampaignPopup
-        && selectedCampaign
-        && campaignCan(selectedCampaign, 'campaign.delete')
-      "
-      title="Delete campaign?"
-      :message="`Delete campaign ${selectedCampaign.name} and all associated entries? This cannot be undone.`"
-      confirm-text="Delete campaign"
-      @cancel="showDeleteCampaignPopup = false"
-      @confirm="deleteCampaign(selectedCampaign.id); showDeleteCampaignPopup = false"
-    />
-
   </section>
 </template>
 
@@ -575,6 +591,8 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
 }
 
 .dashboard-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 1.5rem;
   border: 1px solid var(--color-border);
   border-radius: 1rem;
@@ -586,7 +604,48 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
   font-size: 1.5rem;
 }
 
-.campaign-summary {
+.play-actions,
+.recent-entries {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.recent-entries span {
+  color: var(--color-accent-soft);
+}
+
+.recent-entries {
+  border-block: 1px solid var(--color-border);
+  padding-block: 1rem;
+  margin-top: 1rem;
+}
+
+.recent-entries h4 {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.recent-entries a {
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  text-decoration: none;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.recent-entries span {
+  display: block;
+  font-size: 0.85rem;
+}
+
+.recent-entries a:hover {
+  border-color: var(--color-accent);
+}
+
+.campaign-summary.illustrated {
   display: grid;
   grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
   gap: 1.5rem;
@@ -663,7 +722,7 @@ useResourceEditor(() => (viewMode.value === ViewModes.Create || viewMode.value =
 }
 
 @media (max-width: 800px) {
-  .campaign-summary {
+  .campaign-summary.illustrated {
     grid-template-columns: 1fr;
   }
 

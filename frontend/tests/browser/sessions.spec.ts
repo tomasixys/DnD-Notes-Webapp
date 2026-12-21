@@ -51,7 +51,7 @@ test("cancelling Back keeps the draft and its original save target", async ({ pa
   const dialog = page.waitForEvent("dialog", { timeout: 3000 })
   await page.evaluate(() => history.back())
   await (await dialog).dismiss()
-  await expect(page).toHaveURL(/\/sessions\/2\/notes$/)
+  await expect(page).toHaveURL(/\/sessions\/2\/notes\?campaign=1$/)
   await expect(page.locator("main textarea")).toHaveValue("New departure notes")
   const save = page.waitForRequest(request => request.method() === "PUT")
   await page.getByRole("button", { name: "Update session" }).click()
@@ -83,7 +83,7 @@ test("clicking Sessions again selects a real entry", async ({ page }) => {
   await expect(page.locator("article h3")).toHaveText("Departure")
   await page.getByRole("link", { name: "Sessions", exact: true }).click()
   await expect(page.locator("article h3")).toHaveText("Departure")
-  await expect(page).toHaveURL(/\/sessions\/2\/notes$/)
+  await expect(page).toHaveURL(/\/sessions\/2\/notes\?campaign=1$/)
 })
 
 test("adding and clearing rolls leaves the note revision alone", async ({ page }) => {
@@ -95,8 +95,8 @@ test("adding and clearing rolls leaves the note revision alone", async ({ page }
   await expect(page.locator(".roll-pill")).toHaveText("18")
 
   const clear = page.waitForRequest(request => request.method() === "DELETE")
-  page.once("dialog", dialog => dialog.accept())
   await page.getByRole("button", { name: "Delete your rolls" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete rolls" }).click()
   expect((await clear).url()).toMatch(/\/rolls\/sessions\/2\?expected_roll_revision=5$/)
   await expect(page.locator(".roll-pill")).toHaveCount(0)
 
@@ -168,14 +168,14 @@ test("the first session opens after saving and the last deletion returns to the 
   await page.getByRole("button", { name: "Add session" }).click()
   await page.getByPlaceholder("Session title").fill("Arrival")
   await page.getByRole("button", { name: "Save session" }).click()
-  await expect(page).toHaveURL(/\/sessions\/1\/notes$/)
+  await expect(page).toHaveURL(/\/sessions\/1\/notes\?campaign=1$/)
   await expect(page.locator("article h3")).toHaveText("Arrival")
-  page.once("dialog", dialog => dialog.dismiss())
   await page.getByRole("button", { name: "Delete" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
   await expect(page.locator("article h3")).toHaveText("Arrival")
-  page.once("dialog", dialog => dialog.accept())
   await page.getByRole("button", { name: "Delete" }).click()
-  await expect(page).toHaveURL(/\/sessions\/notes$/)
+  await page.getByRole("dialog").getByRole("button", { name: "Delete session" }).click()
+  await expect(page).toHaveURL(/\/sessions\/notes\?campaign=1$/)
   await expect(page.locator("article h3")).toHaveText("Add the first session")
 })
 
@@ -214,4 +214,48 @@ test("the account menu closes on Escape and returns focus", async ({ page }) => 
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toHaveCount(0)
   await expect(menu).toBeFocused()
+})
+
+test("mobile session picker follows the route and respects unsaved notes", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await page.goto("/sessions/2/notes")
+  const picker = page.getByRole("combobox", { name: "Select session" })
+  await expect(picker).toHaveValue("2")
+  await expect(page.getByText("Session list")).toBeHidden()
+  await expect(page.getByText("At the docks")).toBeInViewport()
+  await page.getByRole("button", { name: "Edit" }).click()
+  const notes = page.locator("main textarea")
+  await notes.fill("Unfinished notes")
+  page.once("dialog", dialog => dialog.dismiss())
+  await picker.selectOption("1")
+  await expect(picker).toHaveValue("2")
+  await expect(notes).toHaveValue("Unfinished notes")
+  page.once("dialog", dialog => dialog.accept())
+  await picker.selectOption("1")
+  await expect(page).toHaveURL(/sessions\/1\/notes\?campaign=1$/)
+  await expect(picker).toHaveValue("1")
+  await page.goBack()
+  await expect(picker).toHaveValue("2")
+  await page.getByRole("link", { name: "Rolls" }).click()
+  await expect(page).toHaveURL(/sessions\/2\/rolls\?campaign=1$/)
+  await expect(picker).toHaveValue("2")
+})
+
+test("delete last roll shows the value and refreshes both totals", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const stats = { session_id: 2, revision: 4, rolls: [8, 12], average: 10, roll_luck: 0.4, other_contributors: [] }
+  await page.route("**/rolls/sessions/2", route => route.fulfill({ json: stats }))
+  await page.route("**/rolls/sessions/2/last?expected_roll_revision=4", route => {
+    expect(route.request().method()).toBe("DELETE")
+    return route.fulfill({ json: {
+      session_stats: { ...stats, revision: 5, rolls: [8], average: 8 },
+      campaign_stats: { num_rolls: 3, roll_avg: 9, roll_luck: 0.3 },
+    } })
+  })
+  await page.goto("/sessions/2/rolls")
+  await page.getByRole("button", { name: "Delete last roll (12)" }).click()
+  await expect(page.locator(".roll-pill")).toHaveText(["8"])
+  await expect(page.getByRole("button", { name: "Delete last roll (8)" })).toBeVisible()
+  await expect(page.getByText("Total rolls").locator("+ dd")).toHaveText("3")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })

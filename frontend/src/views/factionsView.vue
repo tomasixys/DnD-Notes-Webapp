@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { reactive } from "vue"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -30,7 +34,7 @@ const {
     description: factionForm.description.trim(),
     tags: parseTags(factionForm.tags),
   }),
-  deletionWarning: entry => `Delete faction “${entry.name}”?`,
+  deletionWarning: entry => `Delete faction “${entry.name}” and its images?`,
 })
 
 function resetFactionForm() {
@@ -73,6 +77,8 @@ function parseTags(tags: string) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 }
+
+provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
 </script>
 
 <template>
@@ -180,14 +186,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Location
-              <input
-                v-model="factionForm.location"
-                type="text"
-                placeholder="Gernanti, Magic Academy, Mainland, Docks..."
-              />
-            </label>
+            <TagInput
+              v-model="factionForm.location" label="Location" relationship="location"
+              placeholder="Gernanti, Magic Academy, Mainland, Docks..."
+            />
 
             <label>
               Description
@@ -198,14 +200,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Tags
-              <input
-                v-model="factionForm.tags"
-                type="text"
-                placeholder="academy, noble, hostile, ally, cult, political"
-              />
-            </label>
+            <TagInput
+              v-model="factionForm.tags" label="Tags"
+              placeholder="academy, noble, hostile, ally, cult, political"
+            />
 
             <div class="resource-form-actions">
               <button type="submit">
@@ -293,6 +291,8 @@ function parseTags(tags: string) {
               :tag="tag"
             />
           </div>
+          <ResourceImages type="faction" :id="selectedEntry.id" />
+          <IncomingLinks type="faction" :id="selectedEntry.id" />
         </template>
 
         <p v-else-if="entryIdFromUrl" role="alert">This faction is unavailable in this campaign.</p>

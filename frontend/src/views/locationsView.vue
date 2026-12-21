@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { reactive } from "vue"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useNamedResources } from "@/composables/useNamedResources"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
@@ -30,7 +34,7 @@ const {
     description: locationForm.description.trim(),
     tags: parseTags(locationForm.tags),
   }),
-  deletionWarning: entry => `Delete location “${entry.name}”?`,
+  deletionWarning: entry => `Delete location “${entry.name}” and its images?`,
 })
 
 function resetLocationForm() {
@@ -73,6 +77,8 @@ function parseTags(tags: string) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 }
+
+provideTagSuggestions(() => viewMode.value !== ViewModes.Details)
 </script>
 
 <template>
@@ -180,14 +186,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Parent location
-              <input
-                v-model="locationForm.parentLocation"
-                type="text"
-                placeholder="Gernanti, Gernanti Mainland, Academy District..."
-              />
-            </label>
+            <TagInput
+              v-model="locationForm.parentLocation" label="Parent location" relationship="location" :exclude-id="viewMode === ViewModes.Edit ? selectedEntry?.id : undefined"
+              placeholder="Gernanti, Gernanti Mainland, Academy District..."
+            />
 
             <label>
               Description
@@ -198,14 +200,10 @@ function parseTags(tags: string) {
               />
             </label>
 
-            <label>
-              Tags
-              <input
-                v-model="locationForm.tags"
-                type="text"
-                placeholder="city, academy, safehouse, dangerous, noble"
-              />
-            </label>
+            <TagInput
+              v-model="locationForm.tags" label="Tags"
+              placeholder="city, academy, safehouse, dangerous, noble"
+            />
 
             <div class="resource-form-actions">
               <button type="submit">
@@ -295,6 +293,8 @@ function parseTags(tags: string) {
               :tag="tag"
             />
           </div>
+          <ResourceImages type="location" :id="selectedEntry.id" />
+          <IncomingLinks type="location" :id="selectedEntry.id" />
         </template>
 
         <p v-else-if="entryIdFromUrl" role="alert">This location is unavailable in this campaign.</p>

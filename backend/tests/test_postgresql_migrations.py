@@ -1,10 +1,13 @@
+import io
 import os
 import threading
 import unittest
+from types import SimpleNamespace
 from uuid import uuid4
 
 from argon2 import PasswordHasher
 from fastapi import HTTPException
+from PIL import Image
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -30,7 +33,12 @@ from app.migrations import (
 from app.models.api import EpisodeData, RollCreate
 from app.models.database import Campaign, Installation
 from app.services.episodes import EpisodeService
+from app.services.gallery import GalleryService
+from app.services.maps import MapService
+from app.models.api.maps import MapData
 from app.services.rolls import RollService
+from app.services.tags import TagService
+from app.models.enums import ResourceType
 from tests.authorization_helpers import campaign_context, resolve_context
 
 
@@ -85,6 +93,7 @@ class PostgreSQLMigrationIntegrationTests(unittest.TestCase):
         self.assertIn("campaign_invitation", table_names)
         self.assertIn("issue_report", table_names)
         self.assertIn("roll_history", table_names)
+        self.assertIn("gallery_image", table_names)
         self.assertIn("alembic_version", table_names)
 
         with self.engine.begin() as connection:
@@ -102,6 +111,45 @@ class PostgreSQLMigrationIntegrationTests(unittest.TestCase):
             )
             db.commit()
             self.assertIsNotNone(db.get(Installation, 1))
+
+    def test_gallery_thumbnail_and_original_are_separate(self):
+        with Session(self.engine) as db:
+            context = campaign_context(db, Campaign(name="Pictures"))
+            note = EpisodeService(context).create(EpisodeData(date="2026-01-01", title="Map"))
+            data = io.BytesIO()
+            Image.new("RGB", (1200, 600), "blue").save(data, format="PNG")
+            data.seek(0)
+            images = GalleryService(context)
+            images.upload("session", note.id, SimpleNamespace(
+                file=data, filename="map.png", content_type="image/png",
+            ), "")
+            entry, = images.list_images().images
+            self.assertEqual("map", entry.caption)
+            image_id = entry.url.split("/")[-1]
+            preview, _ = images.content(image_id, True)
+            self.assertEqual((384, 192), Image.open(io.BytesIO(preview)).size)
+            self.assertEqual(data.getvalue(), images.content(image_id, False)[0])
+            maps = MapService(context)
+            item = maps.save(MapData(name="Chart"), gallery_id=image_id)
+            self.assertEqual(note.id, item.links[0].id)
+            self.assertEqual([], images.list_images().images)
+            self.assertEqual(preview, maps.content(item.id, True)[0])
+
+    def test_tag_discovery_and_session_backlinks(self):
+        with Session(self.engine) as db:
+            context = campaign_context(db, Campaign(name="Harbour"))
+            sessions = EpisodeService(context)
+            first = sessions.create(EpisodeData(date="2026-01-01", title="Arrival"))
+            sessions.create(EpisodeData(
+                date="2026-01-02", title="Departure", tags=["session:Arrival", "voyage"],
+            ))
+            service = TagService(context)
+            self.assertEqual(
+                ["Arrival", "Departure", "voyage"],
+                [entry.label for entry in service.suggestions()],
+            )
+            links = service.links(ResourceType.EPISODE, first.id)
+            self.assertEqual(["Departure"], [link.label for link in links.incoming])
 
     def test_concurrent_first_roll_with_same_revision_has_one_winner(self):
         with Session(self.engine) as db:

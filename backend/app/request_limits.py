@@ -26,6 +26,8 @@ EXPORT_PATH = re.compile(
 CHARACTER_IMAGE_PATH = re.compile(
     r"^/api/campaigns/\d+/characters/\d+/image$"
 )
+MAP_PATH = re.compile(r"^/api/campaigns/\d+/maps(?:/\d+)?$")
+GALLERY_PATH = re.compile(r"^/api/campaigns/\d+/gallery/\w+/\d+$")
 CAMPAIGN_PATH = re.compile(r"^/api/campaigns(?:/\d+)?$")
 
 
@@ -109,6 +111,8 @@ def classify_limited_request(
         and (
             CAMPAIGN_PATH.fullmatch(path)
             or CHARACTER_IMAGE_PATH.fullmatch(path)
+            or GALLERY_PATH.fullmatch(path)
+            or MAP_PATH.fullmatch(path)
         )
     ):
         return "upload", settings.upload_per_minute

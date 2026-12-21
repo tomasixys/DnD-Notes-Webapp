@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import { announce } from "@/composables/useOperation"
+import { useConfirmation } from "@/composables/useConfirmation"
 import { ref, watch } from "vue"
 
 import { DeleteAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
+import TagInput from "@/components/TagInput.vue"
+import { provideTagSuggestions } from "@/composables/useTagSuggestions"
+import ResourceImages from "@/components/ResourceImages.vue"
+import IncomingLinks from "@/components/IncomingLinks.vue"
 import ResourceTag from "@/components/ResourceTag.vue"
 import { useCampaignAuthorization } from "@/composables/useCampaignAuthorization"
 import { useSessionContext } from "@/composables/useSessionContext"
@@ -13,6 +19,7 @@ import type {
 } from "@/types/DataTransferObjects"
 import { withExpectedRevision } from "@/utils/concurrency"
 
+const confirmAction = useConfirmation()
 const { selectedCampaignId, adjustCampaignSessionCount } = useCampaignStore()
 const { canWriteSharedResources } = useCampaignAuthorization()
 const {
@@ -56,6 +63,7 @@ async function saveSession() {
       current.error = "The session could not be saved."
       return
     }
+    announce("Session saved.")
     draft.value = null
     upsertSession(response)
     if (!target) {
@@ -75,7 +83,7 @@ async function deleteSession() {
   const campaignId = selectedCampaignId.value
   const session = selectedSession.value
   if (!campaignId || !session || deleting.value) return
-  if (!window.confirm(`Delete “${session.title}” and all its rolls?`)) return
+  if (!await confirmAction("Delete session?", "Delete session", `Delete “${session.title}” and all its rolls and images?`)) return
   deleting.value = true
   try {
     const response = await DeleteAPI<DeleteResponseDto>(
@@ -89,6 +97,7 @@ async function deleteSession() {
       return
     }
     const stillSelected = selectedSession.value?.id === response.deletedId
+    announce("Session deleted.")
     removeSession(response.deletedId)
     adjustCampaignSessionCount(campaignId, -1)
     if (stillSelected) await replaceWithFirstSession()
@@ -96,6 +105,8 @@ async function deleteSession() {
     deleting.value = false
   }
 }
+
+provideTagSuggestions(() => draft.value !== null)
 </script>
 
 <template>
@@ -130,10 +141,10 @@ async function deleteSession() {
             placeholder="Write the session summary here…"
           />
         </label>
-        <label>
-          Tags
-          <input :disabled="draft.saving" v-model="draft.form.tags" type="text" placeholder="Gernanti, cult, Nalia" />
-        </label>
+        <TagInput
+          v-model="draft.form.tags" label="Tags" :disabled="draft.saving"
+          placeholder="Gernanti, cult, Nalia"
+        />
 
         <p v-if="draft.error" class="form-error">{{ draft.error }}</p>
 
@@ -175,6 +186,8 @@ async function deleteSession() {
           :tag="tag"
         />
       </div>
+      <ResourceImages type="session" :id="selectedSession.id" />
+      <IncomingLinks type="session" :id="selectedSession.id" />
       <p v-if="deleteError" class="form-error">{{ deleteError }}</p>
     </template>
 

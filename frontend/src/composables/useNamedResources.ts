@@ -1,3 +1,6 @@
+import { announce } from "@/composables/useOperation"
+import { useRecentEntries } from "@/stores/recentEntries"
+import { useConfirmation } from "@/composables/useConfirmation"
 import { computed, ref, shallowRef, watch } from "vue"
 
 import { DeleteAPI, GetAPI, isApiFailure, PostAPI, PutAPI } from "@/apihelpers"
@@ -20,6 +23,7 @@ export function useNamedResources<T extends Entry>(options: {
   deletionWarning: (entry: T) => string
   afterDelete?: (entry: T) => void
 }) {
+  const confirmAction = useConfirmation()
   const { selectedCampaignId } = useCampaignStore()
   const entries = shallowRef<T[]>([])
   const viewMode = ref(ViewModes.Details)
@@ -36,6 +40,9 @@ export function useNamedResources<T extends Entry>(options: {
       routeName: options.routeName,
       onRouteEntryChange: closeForm,
     })
+
+  const recent = useRecentEntries()
+  recent.track(options.routeName, () => selectedEntry.value && ({ id: selectedEntry.value.id, title: selectedEntry.value.name }))
 
   const editing = () => viewMode.value !== ViewModes.Details
   const { canDiscard } = useDraftGuard(editing, () => options.form, {
@@ -103,6 +110,7 @@ export function useNamedResources<T extends Entry>(options: {
         error.value = result.message
         return
       }
+      announce("Changes saved.")
       entries.value = upsertById(entries.value, result, compareByName)
       closeForm()
       saving.value = false
@@ -115,7 +123,7 @@ export function useNamedResources<T extends Entry>(options: {
   async function remove() {
     const current = selectedEntry.value
     if (!current || saving.value || current.campaignId !== selectedCampaignId.value) return
-    if (!window.confirm(options.deletionWarning(current))) return
+    if (!await confirmAction("Delete entry?", "Delete entry", options.deletionWarning(current))) return
     const base = endpoint.value
     saving.value = true
     try {
@@ -127,6 +135,8 @@ export function useNamedResources<T extends Entry>(options: {
         error.value = result.message
         return
       }
+      announce("Entry deleted.")
+      recent.forget(options.routeName, current.id)
       entries.value = removeById(entries.value, result.deletedId)
       options.afterDelete?.(current)
       saving.value = false

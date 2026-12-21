@@ -4,7 +4,7 @@ import type {
   ItemCategory,
   ItemRarity,
 } from "./inventoryTypes"
-import type { ResourceType } from "./resourceTypes"
+import type { ResourceType, SearchResourceType } from "./resourceTypes"
 import type {
   RelationshipType,
   TagResolutionState,
@@ -470,12 +470,12 @@ export type CampaignChangesDto = {
 
 export type SearchQueryDto = {
   query: string
-  resourceTypes: ResourceType[]
+  resourceTypes: SearchResourceType[]
 }
 
 export type SearchResultDto = {
   campaignId: number
-  resourceType: ResourceType
+  resourceType: SearchResourceType
   resourceId: number
   parentResourceId: number | null
   title: string
@@ -487,7 +487,7 @@ export type SearchResultDto = {
 
 export type SearchResponseDto = {
   query: string
-  searchedResourceTypes: ResourceType[]
+  searchedResourceTypes: SearchResourceType[]
   totalCount: number
   results: SearchResultDto[]
 }

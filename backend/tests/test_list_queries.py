@@ -13,6 +13,8 @@ from app.services.factions import FactionService
 from app.services.locations import LocationService
 from app.services.people import PersonService
 from app.services.search import SearchService
+from app.services.tags import TagService
+from app.models.enums import ResourceType, RelationshipType
 from tests.authorization_helpers import campaign_context
 
 
@@ -46,6 +48,29 @@ class ListQueryTests(unittest.TestCase):
                     [f"{faction.location.label} Guard"],
                     [p.label for p in faction.members],
                 )
+
+    def test_discovery_groups_duplicate_titles_and_includes_named_relationships(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        with Session(engine) as db:
+            context = campaign_context(db, Campaign(name="Coast"))
+            town = LocationService(context).create(LocationData(name="Port"))
+            PersonService(context).create(PersonData(name="Guard", location="Port"))
+            FactionService(context).create(FactionData(name="Guild", location="Port"))
+            for title in ("Night Watch", "night   WATCH"):
+                db.add(Episode(campaign_id=context.campaign_id, title=title, date="2026-01-01"))
+            db.flush()
+            service = TagService(context)
+            matches = [s for s in service.suggestions() if s.reference_type == ResourceType.EPISODE]
+            self.assertEqual(1, len(matches))
+            self.assertTrue(matches[0].ambiguous)
+            self.assertIsNone(matches[0].reference_id)
+            self.assertEqual(
+                {("Guard", RelationshipType.LOCATED_IN), ("Guild", RelationshipType.BASED_IN)},
+                {(link.label, link.relationship)
+                 for link in service.links(ResourceType.LOCATION, town.id).incoming},
+            )
 
     def test_query_counts_stay_bounded_as_lists_grow(self):
         engine = create_engine("sqlite://")

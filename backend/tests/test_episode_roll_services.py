@@ -274,6 +274,36 @@ class EpisodeAndRollServiceTests(unittest.TestCase):
             self.assertEqual(404, context.exception.status_code)
             self.assertEqual([], db.exec(select(RollEntry)).all())
 
+    def test_delete_last_roll_is_revision_checked_and_player_scoped(self):
+        with Session(self.engine) as db:
+            campaign = self._create_campaign(db)
+            owner = campaign_context(db, campaign)
+            member = campaign_context(
+                db, campaign, role=CampaignRole.MEMBER, user=create_user(db)
+            )
+            episodes = EpisodeService(owner)
+            note = episodes.create(EpisodeData(date="2026-07-23", title="Arrival"))
+            other = episodes.create(EpisodeData(date="2026-07-24", title="Departure"))
+            rolls = RollService(owner)
+            rolls.create(RollCreate(session_id=note.id, roll=19))
+            rolls.create(RollCreate(session_id=note.id, roll=2))
+            rolls.create(RollCreate(session_id=other.id, roll=6))
+            RollService(member).create(RollCreate(session_id=note.id, roll=7))
+
+            with self.assertRaises(HTTPException) as stale:
+                rolls.delete_for_episode(note.id, 2, last_only=True)
+            self.assertEqual(409, stale.exception.status_code)
+            result = rolls.delete_for_episode(note.id, 3, last_only=True)
+            self.assertEqual([19], result.session_stats.rolls)
+            self.assertEqual(4, result.session_stats.revision)
+            self.assertEqual(12.5, result.campaign_stats.roll_avg)
+            self.assertEqual([7], RollService(member).get_episode_stats(note.id).rolls)
+            rolls.delete_for_episode(note.id, 4, last_only=True)
+            with self.assertRaises(HTTPException) as empty:
+                rolls.delete_for_episode(note.id, 5, last_only=True)
+            self.assertEqual(404, empty.exception.status_code)
+            self.assertEqual(5, rolls.get_episode_stats(note.id).revision)
+
     def test_note_and_each_players_rolls_have_independent_revisions(self):
         with Session(self.engine) as db:
             campaign = self._create_campaign(db)
