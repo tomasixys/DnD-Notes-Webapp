@@ -33,6 +33,8 @@ and this changelog follows the structure described by
 
 ### Fixed
 
+- File uploads and backup downloads now have a longer timeout. Interrupted
+  downloads report an error without saving an incomplete file.
 - People, locations and factions now report failed requests and support retrying loads.
 - Unsaved campaign, character and world edits prompt before navigation.
 - Added confirmation before deleting people, locations, factions, character
